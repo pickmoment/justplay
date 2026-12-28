@@ -311,6 +311,7 @@ export function Drums(props: PerformProps) {
             강약 조절
           </button>
         </div>
+        {props.screenControls}
       </div>
       {loop && <LoopStrip loop={loop} />}
       {mixing &&

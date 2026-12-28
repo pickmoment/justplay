@@ -690,9 +690,6 @@ span.octave-tip {
 .free-view .ins .ins-piano:where(:not(.piano-rows)) {
   height: clamp(198px, min(54svh, 39vw), 535px);
 }
-.free-view.focus-view .ins .ins-piano {
-  height: clamp(242px, 57svh, 635px);
-}
 .black-row,
 .piano-line {
   display: grid;
@@ -1016,9 +1013,6 @@ span.octave-tip {
   .free-view .ins .ins-piano {
     height: clamp(245px, calc(100svh - 367px - env(safe-area-inset-bottom)), 485px);
   }
-  .free-view.focus-view .ins .ins-piano {
-    height: clamp(250px, calc(100svh - 315px - env(safe-area-inset-bottom)), 600px);
-  }
   .free-view .ins .piano-rows {
     gap: 8px;
   }
@@ -1076,9 +1070,6 @@ span.octave-tip {
     height: max(115px, calc(100svh - 159px));
     gap: 5px;
   }
-  .free-view.focus-view .ins .ins-piano {
-    height: max(150px, calc(100svh - 156px));
-  }
   .free-view .ins .piano-line button.scale-pad {
     flex-direction: row;
     gap: 5px;
@@ -1095,9 +1086,6 @@ span.octave-tip {
 @container (max-width: 550px) {
   .free-view .ins .ins-piano.piano-duo {
     height: clamp(200px, calc(100svh - 460px - env(safe-area-inset-bottom)), 485px);
-  }
-  .free-view.focus-view .ins .ins-piano.piano-duo {
-    height: clamp(200px, calc(100svh - 406px - env(safe-area-inset-bottom)), 600px);
   }
 }
 @media (max-height: 560px) and (orientation: landscape) {

@@ -1,4 +1,13 @@
-import { useEffect, useMemo, useRef, useState, memo, type CSSProperties, type PointerEvent } from 'react'
+import {
+  useEffect,
+  useSyncExternalStore,
+  useMemo,
+  useRef,
+  useState,
+  memo,
+  type CSSProperties,
+  type PointerEvent,
+} from 'react'
 import {
   Piano,
   Guitar,
@@ -84,6 +93,32 @@ export function MasterVolume({ studio }: { studio: Studio }) {
     </div>
   )
 }
+export function PlayRecord({ studio }: { studio: Studio }) {
+  const playing = useSyncExternalStore(studio.subscribe, () => studio.snapshot().playing)
+  const recording = useSyncExternalStore(studio.subscribe, () => studio.snapshot().recording)
+  return (
+    <>
+      <button
+        className="play"
+        aria-label={playing ? '일시 정지' : '재생'}
+        title={playing ? '일시 정지' : '재생'}
+        onClick={studio.togglePlay}
+      >
+        {playing ? <Pause fill="currentColor" size={19} /> : <Play size={19} fill="currentColor" />}
+      </button>
+      <button
+        className="rec"
+        aria-pressed={recording}
+        aria-label={recording ? '녹음 끝' : '녹음'}
+        title={recording ? '녹음 끝' : '녹음'}
+        onClick={studio.record}
+      >
+        <i />
+      </button>
+    </>
+  )
+}
+
 type Options = 'timing' | 'snap'
 export function Transport({
   studio,
@@ -104,23 +139,7 @@ export function Transport({
         <button className="icon" title="정지" aria-label="정지" onClick={studio.stop}>
           <Square size={16} fill="currentColor" />
         </button>
-        <button
-          className="play"
-          aria-label={playing ? '일시 정지' : '재생'}
-          title={playing ? '일시 정지' : '재생'}
-          onClick={studio.togglePlay}
-        >
-          {playing ? <Pause fill="currentColor" size={19} /> : <Play size={19} fill="currentColor" />}
-        </button>
-        <button
-          className="rec"
-          aria-pressed={recording}
-          aria-label={recording ? '녹음 끝' : '녹음'}
-          title={recording ? '녹음 끝' : '녹음'}
-          onClick={studio.record}
-        >
-          <i />
-        </button>
+        <PlayRecord studio={studio} />
         <button
           title="루프 반복"
           aria-label="루프 반복"

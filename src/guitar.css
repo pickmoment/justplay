@@ -612,14 +612,8 @@
   .free-view .ins :is(.rhythm-board, .solo-board) {
     height: clamp(348px, calc(100svh - 309px - env(safe-area-inset-bottom)), 620px);
   }
-  .free-view.focus-view .ins :is(.rhythm-board, .solo-board) {
-    height: clamp(350px, calc(100svh - 268px), 660px);
-  }
 }
 @media (max-height: 560px) and (orientation: landscape) {
-  .free-view.focus-view .ins :is(.rhythm-board, .solo-board) {
-    height: max(146px, calc(100svh - 126px));
-  }
   .free-view .ins:has(.guitar-head) {
     --control: 31px;
     --gutter: 6px;

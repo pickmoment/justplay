@@ -21,7 +21,8 @@ import { preloadSamples } from './audio'
 import { soundStyle } from './keyboardSounds'
 import { tracks, type Track, type Note } from './types'
 import Instruments from './Instruments'
-import { MasterVolume, Timeline, Transport, tint, marks } from './Timeline'
+import { MasterVolume, PlayRecord, Timeline, Transport, tint, marks } from './Timeline'
+import { usePlayScreen } from './usePlayScreen'
 import type { Panel } from './Dialogs'
 import { deferredDialog } from './deferredDialog'
 import { Practice } from './Practice'
@@ -35,6 +36,7 @@ import './guitar.css'
 import './drums.css'
 import './loop.css'
 import './take.css'
+import './playScreen.css'
 
 const Dialog = deferredDialog(() => import('./Dialogs').then((m) => m.Dialog))
 const TakeEditor = deferredDialog(() => import('./TakeEditor').then((m) => m.TakeEditor))
@@ -55,12 +57,14 @@ const Keyboard = memo(function Keyboard({
   disabled,
   midi,
   free,
+  exit,
 }: {
   studio: Studio
   track: Track
   disabled: boolean
   midi: number[]
   free: boolean
+  exit?: () => void
 }) {
   const [active, set] = useState<number[]>([])
   const drumRunning = useSyncExternalStore(
@@ -102,6 +106,25 @@ const Keyboard = memo(function Keyboard({
   return (
     <Instruments
       track={track}
+      screenControls={
+        exit && (
+          <div className="screen-tools">
+            {free ? (
+              <RecordButton studio={studio} track={track} take={take} disabled={disabled} />
+            ) : (
+              <PlayRecord studio={studio} />
+            )}
+            <button
+              className="collapse"
+              title="전체 화면 종료 (Esc)"
+              aria-label="전체 화면 종료"
+              onClick={exit}
+            >
+              <Minimize2 size={19} />
+            </button>
+          </div>
+        )
+      }
       pianoStudio={track === 'piano' ? studio : undefined}
       drumLoop={free && (track === 'drums' || track === 'piano') ? studio.drumLoop : undefined}
       drumMix={studio.drumMix}
@@ -122,16 +145,8 @@ function App({ studio }: { studio: Studio }) {
     studio.snapshot,
   )
   const [opening, setOpening] = useState(false)
-  const [focus, setFocus] = useState(false)
-  function expand() {
-    if (focus) {
-      if (document.fullscreenElement) void document.exitFullscreen().catch(() => {})
-      setFocus(false)
-    } else {
-      setFocus(true)
-      if (document.fullscreenEnabled) void document.documentElement.requestFullscreen().catch(() => {})
-    }
-  }
+  const { active: focus, enter, exit } = usePlayScreen()
+  const deck = useRef<HTMLElement>(null)
   const toggleRoom = async () => {
     if (inStudio) studio.leaveStudio()
     else {
@@ -228,31 +243,30 @@ function App({ studio }: { studio: Studio }) {
       void studio.flush()
     }
     const shortcuts = (e: KeyboardEvent) => {
-      if (panel || studio.snapshot().review || e.target instanceof HTMLInputElement) return
-      if (studio.snapshot().inStudio && (e.ctrlKey || e.metaKey) && e.code === 'KeyZ') {
+      if (e.code !== 'Escape' && !(e.code === 'KeyZ' && (e.ctrlKey || e.metaKey))) return
+      if (panel || studio.snapshot().review || document.querySelector('dialog[open]')) return
+      if (e.code === 'Escape') {
+        if (e.repeat) return
+        if (focus) exit()
+        else if (!(e.target instanceof HTMLInputElement)) studio.stop()
+        return
+      }
+      if (studio.snapshot().inStudio && !(e.target instanceof HTMLInputElement)) {
         e.preventDefault()
         studio.history(e.shiftKey)
-      } else if (e.code === 'Escape') {
-        setFocus(false)
-        studio.stop()
       }
     }
-    function screenChanged() {
-      if (!document.fullscreenElement) setFocus(false)
-    }
-    document.addEventListener('fullscreenchange', screenChanged)
     window.addEventListener('can-install', can)
     window.addEventListener('pagehide', save)
     window.addEventListener('keydown', shortcuts)
     document.addEventListener('visibilitychange', hide)
     return () => {
-      document.removeEventListener('fullscreenchange', screenChanged)
       window.removeEventListener('can-install', can)
       window.removeEventListener('pagehide', save)
       window.removeEventListener('keydown', shortcuts)
       document.removeEventListener('visibilitychange', hide)
     }
-  }, [panel, studio])
+  }, [panel, studio, focus, exit])
   const selector = (
     <nav aria-label="악기 선택">
       {tracks.map((t) => {
@@ -274,7 +288,7 @@ function App({ studio }: { studio: Studio }) {
   )
   return (
     <div
-      className={inStudio ? 'studio-view' : 'free-view' + (focus ? ' focus-view' : '')}
+      className={focus ? 'free-view focus-view' : inStudio ? 'studio-view' : 'free-view'}
       onPointerDownCapture={(e) => {
         if (e.pointerType !== 'mouse' || e.button !== 0 || !(e.target instanceof Element)) return
         const button = e.target.closest('button')
@@ -284,66 +298,70 @@ function App({ studio }: { studio: Studio }) {
         if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
       }}
     >
-      <header className="top">
-        <div className="wrap">
-          <div className="brand">
-            <img src="./icon-192.png" alt="" />
-            JustPlay
-          </div>
-          {!inStudio && !focus && selector}
-          {inStudio && (
-            <div className="project-name">
-              <button onClick={() => show('rename')} title="프로젝트 이름 변경">
-                <span>{project.name}</span>
-                <Pencil size={14} />
-              </button>
-              <span className={'save ' + save} title="브라우저에 자동 저장">
-                {save === 'saved' ? <Check size={14} /> : <HardDrive size={14} />}
-                {save === 'saved' ? '저장됨' : save === 'pending' ? '저장 중' : '저장 실패'}
-              </span>
+      {!focus && (
+        <header className="top">
+          <div className="wrap">
+            <div className="brand">
+              <img src="./icon-192.png" alt="" />
+              JustPlay
             </div>
-          )}
-          <div className="actions">
-            {!inStudio && <MasterVolume studio={studio} />}
-            {!inStudio && (
-              <RecordButton studio={studio} track={track} take={take} disabled={opening || !!review} />
+            {!inStudio && selector}
+            {inStudio && (
+              <div className="project-name">
+                <button onClick={() => show('rename')} title="프로젝트 이름 변경">
+                  <span>{project.name}</span>
+                  <Pencil size={14} />
+                </button>
+                <span className={'save ' + save} title="브라우저에 자동 저장">
+                  {save === 'saved' ? <Check size={14} /> : <HardDrive size={14} />}
+                  {save === 'saved' ? '저장됨' : save === 'pending' ? '저장 중' : '저장 실패'}
+                </span>
+              </div>
             )}
-            {!inStudio && <FreeMetro loop={studio.drumLoop} />}
-            <button
-              className="icon"
-              disabled={!!take}
-              aria-label="사용법"
-              title="사용법"
-              onClick={() => show('help')}
-            >
-              <CircleHelp size={19} />
-            </button>
-            {inStudio ? (
-              <>
-                <button aria-label="내 프로젝트" title="내 프로젝트" onClick={() => show('library')}>
-                  <FolderOpen size={17} />
-                  <span>내 프로젝트</span>
-                </button>
-                <button aria-label="새 프로젝트" title="새 프로젝트" onClick={() => show('new')}>
-                  <Plus size={17} />
-                  <span>새 프로젝트</span>
-                </button>
-                <button title="내보내기" aria-label="내보내기" onClick={() => show('export')}>
-                  <Download size={16} />
-                  <span>내보내기</span>
-                </button>
-              </>
-            ) : (
+            <div className="actions">
+              {!inStudio && <MasterVolume studio={studio} />}
+              {!inStudio && (
+                <RecordButton studio={studio} track={track} take={take} disabled={opening || !!review} />
+              )}
+              {!inStudio && <FreeMetro loop={studio.drumLoop} />}
+              <button
+                className="icon"
+                disabled={!!take}
+                aria-label="사용법"
+                title="사용법"
+                onClick={() => show('help')}
+              >
+                <CircleHelp size={19} />
+              </button>
+              {inStudio && (
+                <>
+                  <button aria-label="내 프로젝트" title="내 프로젝트" onClick={() => show('library')}>
+                    <FolderOpen size={17} />
+                    <span>내 프로젝트</span>
+                  </button>
+                  <button aria-label="새 프로젝트" title="새 프로젝트" onClick={() => show('new')}>
+                    <Plus size={17} />
+                    <span>새 프로젝트</span>
+                  </button>
+                  <button title="내보내기" aria-label="내보내기" onClick={() => show('export')}>
+                    <Download size={16} />
+                    <span>내보내기</span>
+                  </button>
+                </>
+              )}
               <button
                 className="icon expand"
-                title={focus ? '전체 화면 종료' : '전체 화면'}
-                aria-label={focus ? '전체 화면 종료' : '전체 화면'}
-                onClick={expand}
+                title="전체 화면"
+                aria-label="전체 화면"
+                disabled={opening}
+                onClick={() => {
+                  // Keep keyboard input in the instrument when the header disappears.
+                  deck.current?.focus({ preventScroll: true })
+                  enter()
+                }}
               >
-                {focus ? <Minimize2 size={18} /> : <Maximize2 size={18} />}
+                <Maximize2 size={18} />
               </button>
-            )}
-            {!focus && (
               <button
                 className={'room-switch' + (inStudio ? ' primary' : '')}
                 disabled={opening || !!take}
@@ -361,13 +379,19 @@ function App({ studio }: { studio: Studio }) {
                   </>
                 )}
               </button>
-            )}
+            </div>
           </div>
-        </div>
-      </header>
+        </header>
+      )}
       <main className="wrap">
-        {inStudio && selector}
-        <section className="deck" style={tint(track)} aria-label={labels[track] + ' 연주'}>
+        {inStudio && !focus && selector}
+        <section
+          ref={deck}
+          tabIndex={-1}
+          className="deck"
+          style={tint(track)}
+          aria-label={labels[track] + ' 연주'}
+        >
           {tracks.map((t) => (
             <Activity key={t} mode={track === t ? 'visible' : 'hidden'}>
               <Keyboard
@@ -376,13 +400,14 @@ function App({ studio }: { studio: Studio }) {
                 disabled={!!panel || !!review}
                 midi={track === t ? midi : noMidi}
                 free={!inStudio}
+                exit={focus && track === t ? exit : undefined}
               />
             </Activity>
           ))}
           {practice && <Practice studio={studio} track={practice} />}
           {!inStudio && track !== 'drums' && <LoopBacking loop={studio.drumLoop} />}
         </section>
-        {inStudio && (
+        {inStudio && !focus && (
           <section className="arrange" aria-label="녹음과 합주">
             <Transport studio={studio} options={show} track={track} />
             <Timeline studio={studio} track={track} choose={choose} edit={edit} manage={() => show('manage')} />

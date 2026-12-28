@@ -1,0 +1,162 @@
+/* Let the active instrument take the space left by its own controls. */
+.free-view.focus-view main.wrap {
+  width: 100%;
+  max-width: none;
+  padding: 0;
+  display: block;
+}
+.free-view.focus-view .deck {
+  --edge: clamp(8px, 1.6vmin, 18px);
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: max(var(--edge), env(safe-area-inset-top)) max(var(--edge), env(safe-area-inset-right))
+    max(var(--edge), env(safe-area-inset-bottom)) max(var(--edge), env(safe-area-inset-left));
+  border: 0;
+  border-radius: 0;
+  display: flex;
+  flex-direction: column;
+}
+.focus-view .deck .ins {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  --range-space: var(--edge);
+}
+.focus-view .deck .ins > .ins-body {
+  height: auto;
+  flex: 1 0 180px;
+}
+.focus-view .deck .ins-tips {
+  display: none;
+}
+.focus-view .deck .ins-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 8px;
+  margin-bottom: var(--edge);
+}
+.focus-view .ins-header .ins-options {
+  margin-left: auto;
+}
+.screen-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+.ins .screen-tools button {
+  width: var(--control, 40px);
+  height: var(--control, 40px);
+  border-radius: 10px;
+  background: #292a31;
+  border: 1px solid #40414b;
+  color: #dedee6;
+}
+.ins .screen-tools .collapse {
+  color: var(--accent);
+  background: var(--ins-tint);
+  border-color: color-mix(in srgb, var(--accent) 36%, #292a31);
+}
+.ins .screen-tools .play {
+  background: var(--lime);
+  color: #171b10;
+}
+.screen-tools .take-button b {
+  display: none;
+}
+.screen-tools .take-button i {
+  width: 14px;
+  height: 14px;
+}
+.ins .screen-tools [aria-pressed='true'] {
+  background: #a52c48;
+  border-color: #ff8195;
+}
+.ins .screen-tools button:hover {
+  filter: brightness(1.2);
+}
+@container (max-width: 940px) {
+  .focus-view .ins .piano-head .layout-switch svg,
+  .focus-view .ins .guitar-head h2 {
+    display: none;
+  }
+  .focus-view .ins .piano-head .layout-switch button {
+    padding-inline: 6px;
+  }
+}
+@container (max-width: 740px) {
+  .focus-view .ins .ins-header .screen-tools {
+    margin-left: auto;
+  }
+  .focus-view .ins .ins-header :is(.ins-options, .piano-actions, .lesson-tools) {
+    order: 1;
+    width: 100%;
+    flex: 1 0 100%;
+    justify-content: space-between;
+  }
+  .focus-view .ins .ins-header :is(.drum-title, .layout-switch) {
+    width: auto;
+  }
+  .focus-view .ins .piano-head .layout-switch {
+    flex: 1;
+  }
+  .focus-view .ins .piano-head .layout-switch button {
+    flex: 1 1 auto;
+    padding-inline: 2px;
+  }
+}
+@container (max-width: 420px) {
+  .focus-view .ins .duo-switch span span,
+  .focus-view .ins .drum-head h2,
+  .focus-view .ins .chord-hand svg {
+    display: none;
+  }
+  .focus-view .ins .ins-header {
+    gap: 5px;
+  }
+  .focus-view .ins .screen-tools {
+    gap: 4px;
+  }
+  .focus-view .ins .screen-tools button {
+    width: 35px;
+  }
+  .focus-view .ins .guitar-head .layout-switch button {
+    padding-inline: 4px;
+  }
+}
+@media (max-height: 560px) and (orientation: landscape) {
+  .focus-view .deck .ins {
+    --control: 32px;
+    --range-space: 6px;
+  }
+  .focus-view .deck .ins-header {
+    gap: 5px;
+    margin-bottom: 6px;
+  }
+  .focus-view .deck .ins > .ins-body {
+    flex-basis: 130px;
+  }
+  @container (min-width: 590px) and (max-width: 740px) {
+    .focus-view .ins .ins-header :is(.ins-options, .piano-actions, .lesson-tools) {
+      order: 0;
+      flex: 0 1 auto;
+      width: auto;
+    }
+    .focus-view .ins .ins-header .lesson-tools {
+      flex: 1;
+    }
+    .focus-view .ins .piano-head .layout-switch {
+      flex: none;
+    }
+    .focus-view .ins .piano-head .layout-switch button {
+      padding-inline: clamp(4px, 10cqw - 55px, 8px);
+    }
+    .focus-view .ins .ins-header .screen-tools {
+      margin-left: 0;
+    }
+    .focus-view .ins .drum-head h2 {
+      display: none;
+    }
+  }
+}

@@ -107,19 +107,6 @@
 .free-view .ins .ins-key.ins-lit span {
   transform: translateY(3px);
 }
-.focus-view main.wrap {
-  padding-top: clamp(12px, 4svh, 60px);
-  width: 96%;
-}
-.focus-view .ins .ins-body {
-  height: clamp(250px, 62svh, 700px);
-}
-.focus-view .deck {
-  padding: 18px;
-}
-.focus-view .actions .icon[aria-label='사용법'] {
-  display: none;
-}
 @media (max-width: 990px) {
   .free-view .ins-options,
   .free-view .ins-scale {
@@ -245,9 +232,6 @@
   .free-view .ins-tips {
     margin-top: 14px;
   }
-  .focus-view .ins .ins-body {
-    height: clamp(300px, calc(100svh - 265px - env(safe-area-inset-bottom)), 650px);
-  }
 }
 @media (max-width: 600px) and (max-height: 700px) and (orientation: portrait) {
   .free-view main.wrap {
@@ -348,9 +332,6 @@
   }
   .free-view .ins .ins-body {
     height: max(146px, calc(100svh - 174px));
-  }
-  .free-view.focus-view .ins .ins-body {
-    height: max(154px, calc(100svh - 126px));
   }
   .free-view .ins-pads {
     gap: 8px;

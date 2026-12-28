@@ -467,6 +467,7 @@ function Piano(props: PerformProps) {
             />
           </div>
         )}
+        {props.screenControls}
       </div>
       {lesson.picker}
       {choosingSound &&
@@ -730,6 +731,7 @@ function Bass(props: PerformProps) {
             ))}
           </div>
         </div>
+        {props.screenControls}
       </div>
       <div className="ins-body ins-neck" {...pointer} role="group" aria-label="베이스 지판">
         {Array.from(bassKeys, (key, i) => {

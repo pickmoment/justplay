@@ -1,4 +1,5 @@
 import type { DrumLoop } from './drumLoop'
+import type { ReactNode } from 'react'
 import type { Studio } from './studio'
 export const tracks = ['piano', 'guitar', 'bass', 'drums'] as const
 export type Track = (typeof tracks)[number]
@@ -24,6 +25,7 @@ export type Project = {
 }
 export type StrikeTiming = { group: { start?: number }; offset: number }
 export type PerformProps = {
+  screenControls?: ReactNode
   pianoStudio?: Studio
   drumLoop?: DrumLoop
   drumMix?: Studio['drumMix']

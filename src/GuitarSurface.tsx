@@ -675,6 +675,7 @@ export function Guitar(props: PerformProps) {
             <i className="ins-led" />팜 뮤트
           </button>
         </div>
+        {props.screenControls}
       </div>
       {solo ? (
         <div className="ins-body solo-board" {...pointer} role="group" aria-label="기타 지판">
