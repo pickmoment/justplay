@@ -64,6 +64,9 @@ function Keyboard({
       ? studio.drumLoop.tempo
       : undefined,
   )
+  const pianoTempo = useSyncExternalStore(studio.drumLoop.subscribe, () =>
+    free && track === 'piano' ? studio.drumLoop.tempo : undefined,
+  )
   useEffect(() => {
     if (!running) {
       set([])
@@ -86,9 +89,9 @@ function Keyboard({
   return (
     <Instruments
       track={track}
-      drumLoop={free && track === 'drums' ? studio.drumLoop : undefined}
+      drumLoop={free && (track === 'drums' || track === 'piano') ? studio.drumLoop : undefined}
       backingBpm={backingBpm}
-      bpm={studio.snapshot().project.bpm}
+      bpm={pianoTempo ?? studio.snapshot().project.bpm}
       audioTime={studio.audioTime}
       disabled={disabled}
       activeNotes={[...active, ...midi]}
@@ -250,7 +253,17 @@ function App({ studio }: { studio: Studio }) {
     </nav>
   )
   return (
-    <div className={inStudio ? 'studio-view' : 'free-view' + (focus ? ' focus-view' : '')}>
+    <div
+      className={inStudio ? 'studio-view' : 'free-view' + (focus ? ' focus-view' : '')}
+      onPointerDownCapture={(e) => {
+        if (e.pointerType !== 'mouse' || e.button !== 0 || !(e.target instanceof Element)) return
+        const button = e.target.closest('button')
+        if (!button || button.closest('dialog')) return
+        // Keep keys available for playing, even when a tempo field was being edited.
+        e.preventDefault()
+        if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+      }}
+    >
       <header className="top">
         <div className="wrap">
           <div className="brand">

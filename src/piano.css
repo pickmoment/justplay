@@ -18,6 +18,169 @@
   font-size: 13px;
   margin: 0;
 }
+.chord-controls {
+  display: flex;
+  gap: 6px;
+  height: var(--range-height);
+}
+.piano-pattern,
+.pattern-tip,
+.pattern-steps {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.piano-pattern {
+  margin-top: var(--range-space);
+  gap: 12px;
+  font-size: 13px;
+  color: #bbbcc8;
+  flex-wrap: wrap;
+}
+.piano-pattern .pattern-tip {
+  margin-left: auto;
+}
+.ins .piano-pattern .layout-switch button[aria-pressed='true'] {
+  color: var(--accent);
+  background: var(--ins-tint);
+}
+.piano-pattern .drum-tempo {
+  height: var(--control);
+}
+.pattern-steps {
+  gap: 4px;
+}
+.pattern-steps i {
+  width: 7px;
+  height: 7px;
+  background: var(--ins-edge);
+  border-radius: 50%;
+}
+.pattern-steps .on {
+  background: var(--accent);
+  box-shadow: 0 0 6px var(--accent);
+}
+@container (max-width: 980px) {
+  .piano-pattern .pattern-tip {
+    display: none;
+  }
+}
+@container (max-width: 550px) {
+  .ins .piano-pattern {
+    gap: 7px;
+    justify-content: space-between;
+  }
+  .ins .piano-pattern .layout-switch {
+    width: 100%;
+  }
+  .ins .piano-pattern .layout-switch button {
+    flex: 1 0 auto;
+    padding-inline: 3px;
+  }
+}
+.ins .chord-controls button {
+  padding: 0 10px;
+  background: #292a31;
+  border: 1px solid #3b3c45;
+  border-radius: 9px;
+  color: #dedee6;
+  gap: 6px;
+}
+.ins .chord-controls button:hover {
+  filter: brightness(1.16);
+}
+.ins .chord-controls .next-chord {
+  background: var(--ins-tint);
+  border-color: #6c5d91;
+}
+.next-chord strong {
+  color: var(--accent);
+  min-width: 4em;
+}
+.ins .chord-pads button[data-next] {
+  position: relative;
+}
+.chord-pads button[data-next]::after {
+  content: '';
+  position: absolute;
+  inset: 0 32% auto;
+  height: 3px;
+  border-radius: 0 0 4px 4px;
+  background: var(--accent);
+}
+@container (max-width: 550px) {
+  .ins .octave-panel:has(.chord-controls) {
+    height: auto;
+    flex-wrap: wrap;
+  }
+  .ins .chord-controls {
+    width: 100%;
+  }
+  .ins .chord-controls > * {
+    flex: 1 0 auto;
+  }
+  .ins .chord-controls button {
+    padding-inline: 5px;
+    gap: 3px;
+  }
+  .ins .octave-panel:has(.chord-controls) .range-strip {
+    height: var(--range-height);
+  }
+}
+@container (max-width: 310px) {
+  .ins .chord-controls .next-chord kbd {
+    font-size: 10px;
+    padding: 0;
+    min-width: 14px;
+  }
+}
+.piano-editor .piano-presets,
+.piano-editor .piano-slots,
+.piano-edit-fields {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.piano-editor .piano-slots {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin-top: 10px;
+}
+.piano-editor :is(.piano-slots, .piano-presets) button {
+  border-radius: 8px;
+  min-height: 40px;
+  font-size: clamp(11px, 3.1vw, 14px);
+  white-space: normal;
+  padding: 4px;
+}
+.piano-editor .piano-slots button {
+  flex-direction: column;
+  gap: 2px;
+  font-size: 14px;
+}
+.piano-editor .piano-slots kbd {
+  color: var(--muted);
+  font-size: 12px;
+}
+.sheet.piano-editor button[aria-pressed='true'] {
+  border-color: var(--lime);
+  background: #cafa6710;
+}
+.piano-edit-fields {
+  column-gap: 14px;
+}
+.piano-edit-fields label {
+  font-size: 13px;
+  margin-bottom: 0;
+  gap: 5px;
+}
+.piano-edit-fields label select {
+  flex: 1;
+  min-width: 0;
+}
+.piano-editor p {
+  margin: 6px 0 14px;
+  font-size: 13px;
+}
 .ins .piano-duo {
   grid-template-columns: minmax(0, 1fr);
 }
@@ -107,6 +270,8 @@
 }
 .ins .chord-pads strong {
   font-size: clamp(14px, 1.5cqw, 21px);
+  white-space: normal;
+  line-height: 1.05;
 }
 .ins .chord-pads kbd {
   color: #e1d8ff;
@@ -265,6 +430,14 @@
   }
   .free-view .ins .chord-pads strong {
     font-size: 13px;
+  }
+  @container (max-width: 720px) {
+    .free-view .ins .piano-duo .chord-pads button {
+      gap: 2px;
+    }
+    .free-view .ins .piano-duo .chord-pads strong {
+      font-size: 11px;
+    }
   }
 }
 .piano-actions,
@@ -808,5 +981,21 @@ span.octave-tip {
   }
   .free-view .ins .piano-line .scale-pad span {
     font-size: 11px;
+  }
+}
+@container (max-width: 550px) {
+  .free-view .ins .ins-piano.piano-duo {
+    height: clamp(200px, calc(100svh - 460px - env(safe-area-inset-bottom)), 485px);
+  }
+  .free-view.focus-view .ins .ins-piano.piano-duo {
+    height: clamp(200px, calc(100svh - 406px - env(safe-area-inset-bottom)), 600px);
+  }
+}
+@media (max-height: 560px) and (orientation: landscape) {
+  .free-view .ins .ins-piano.piano-duo {
+    height: max(120px, calc(100svh - 197px));
+  }
+  .free-view .ins .piano-pattern {
+    gap: 6px;
   }
 }

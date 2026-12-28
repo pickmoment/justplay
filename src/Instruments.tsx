@@ -1,16 +1,17 @@
-﻿import { useEffect, useRef, useState } from 'react'
+﻿import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { Keyboard, Piano as PianoIcon, Rows3, Hand } from 'lucide-react'
 import { Drums } from './DrumSurface'
 import { HandSharp, KeySettings, MiddleKeys, RangeStrip } from './PianoControls'
-import { usePianoChords } from './PianoChords'
+import { PianoChordEditor, usePianoChords } from './PianoChords'
 import {
   type Accidental,
   type Modifier,
   blackKeys,
-  accompaniment,
-  chordRow,
+  pianoPads,
+  loadPianoChords,
+  savePianoChords,
   melodyKeys,
   octaveShortcuts,
   pianoKey,
@@ -45,14 +46,17 @@ function Piano(props: PerformProps) {
   const { play, end, allOff, lit, voices } = useVoices(props)
   const [fixed, setOctave] = useState(0)
   const [bindings, setBindings] = useState(loadBindings)
-  const [settings, setSettings] = useState(false)
+  const [keySettings, setKeySettings] = useState(false)
+  const [editingChords, setEditingChords] = useState(false)
+  const settings = keySettings || editingChords
   const [down, setDown] = useState(false)
   const [up, setUp] = useState(false)
   const [mode, setMode] = useState<'grid' | 'keyboard' | 'duo'>('grid')
   const grid = mode !== 'keyboard'
   const duo = mode === 'duo'
   const [oneRow, setOneRow] = useState(true)
-  const chordBank = oneRow ? chordRow : accompaniment
+  const [chordSlots, setChordSlots] = useState(loadPianoChords)
+  const chordBank = useMemo(() => pianoPads(oneRow, chordSlots), [oneRow, chordSlots])
   const [accidentals, setAccidentals] = useState<Record<string, Modifier>>({})
   const [latched, setLatched] = useState<Accidental>(0)
   const shifts = handShifts(accidentals, latched)
@@ -194,6 +198,7 @@ function Piano(props: PerformProps) {
       else if (key === shortcuts[1] || key === 'BracketRight') changeOctave(1)
       else if (key === shortcuts[2] || key === '/') changeOctave(0)
       else if (duo && key === 'G') chords.toggle()
+      else if (duo && key === '2') chords.hit(key, chords.next, v)
       else if (grid && (key === 'G' || key === 'H' || key === '1')) hold(key, key)
       else {
         if (key.length !== 1) return false
@@ -351,25 +356,43 @@ function Piano(props: PerformProps) {
               setBindings(keys)
               saveBindings(keys)
             }}
-            onOpenChange={setSettings}
+            onOpenChange={setKeySettings}
           />
         </div>
       </div>
+      {editingChords && (
+        <PianoChordEditor
+          oneRow={oneRow}
+          chords={chordSlots}
+          close={() => setEditingChords(false)}
+          apply={(draft) => {
+            setChordSlots(draft)
+            savePianoChords(draft)
+            setEditingChords(false)
+          }}
+        />
+      )}
       <div className="octave-panel">
         {duo ? (
-          <select
-            aria-label="코드 배치"
-            className="ins-scale"
-            value={oneRow ? 'row' : 'hands'}
-            onChange={(e) => {
-              reset()
-              setOneRow(e.currentTarget.value === 'row')
-              e.currentTarget.blur()
-            }}
-          >
-            <option value="row">아래줄 코드</option>
-            <option value="hands">양손 분리</option>
-          </select>
+          <div className="chord-controls">
+            <select
+              aria-label="코드 배치"
+              className="ins-scale"
+              value={oneRow ? 'row' : 'hands'}
+              onChange={(e) => {
+                reset()
+                setOneRow(e.currentTarget.value === 'row')
+                e.currentTarget.blur()
+              }}
+            >
+              <option value="row">아래줄 코드</option>
+              <option value="hands">양손 분리</option>
+            </select>
+            <button type="button" onClick={() => setEditingChords(true)}>
+              코드 편집
+            </button>
+            {chords.nextButton}
+          </div>
         ) : (
           <span>옥타브</span>
         )}
@@ -458,44 +481,35 @@ function Piano(props: PerformProps) {
           </>
         )}
       </div>
-      <Tips>
-        <span className="ins-desktop range-tip">
-          <span className="octave-tip">
-            <kbd>{shortcuts[0]}</kbd>
-            <kbd>{shortcuts[1]}</kbd> 옥타브 <kbd>{shortcuts[2]}</kbd> 원위치
-          </span>
-          {bindings[0] !== 'off' && bindings[1] !== 'off' && (
-            <span className="hold-tip">
-              <em />
-              <kbd>{holdKeys[bindings[0]]}</kbd>
-              <kbd>{holdKeys[bindings[1]]}</kbd> 누르는 동안 이동
+      {duo ? (
+        chords.controls
+      ) : (
+        <Tips>
+          <span className="ins-desktop range-tip">
+            <span className="octave-tip">
+              <kbd>{shortcuts[0]}</kbd>
+              <kbd>{shortcuts[1]}</kbd> 옥타브 <kbd>{shortcuts[2]}</kbd> 원위치
             </span>
-          )}
-          {duo ? (
-            <>
-              <em className="octave-tip" />
-              <kbd>G</kbd> 코드 유지 <kbd>H</kbd> 반음↑
-            </>
-          ) : (
-            grid && (
+            {bindings[0] !== 'off' && bindings[1] !== 'off' && (
+              <span className="hold-tip">
+                <em />
+                <kbd>{holdKeys[bindings[0]]}</kbd>
+                <kbd>{holdKeys[bindings[1]]}</kbd> 누르는 동안 이동
+              </span>
+            )}
+            {grid && (
               <>
                 <em />
                 <kbd>G</kbd>
                 <kbd>H</kbd> 반음↑
               </>
-            )
-          )}
-          <em />
-          <kbd>Space</kbd> 페달
-        </span>
-        <span className="ins-mobile">
-          {duo
-            ? oneRow
-              ? '아래줄에서 코드를 고르고 위에서 멜로디를 연주하세요'
-              : '왼손은 코드, 오른손은 멜로디를 연주하세요'
-            : '옥타브를 누르거나 좌우로 쓸어 이동하세요'}
-        </span>
-      </Tips>
+            )}
+            <em />
+            <kbd>Space</kbd> 페달
+          </span>
+          <span className="ins-mobile">옥타브를 누르거나 좌우로 쓸어 이동하세요</span>
+        </Tips>
+      )}
     </>
   )
 }

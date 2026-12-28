@@ -1,3 +1,5 @@
+import { chordName, restoreChords, type Chord } from './chords'
+
 export const scales = [
   { name: 'C 메이저', root: 60, steps: [0, 2, 4, 5, 7, 9, 11] },
   { name: 'C 펜타토닉', root: 60, steps: [0, 2, 4, 7, 9] },
@@ -6,22 +8,69 @@ export const scales = [
 ]
 
 export const naturalRows = ['QWERUIOP', 'ASDFJKL;', 'ZXCVNM,.']
-export type PianoChord = { key: string; name: string; notes: number[] }
-export const accompaniment: PianoChord[] = [
-  { key: 'Q', name: 'Dm', notes: [50, 53, 57] },
-  { key: 'W', name: 'Em', notes: [52, 55, 59] },
-  { key: 'E', name: 'D', notes: [50, 54, 57] },
-  { key: 'R', name: 'E', notes: [52, 56, 59] },
-  { key: 'A', name: 'C', notes: [48, 52, 55] },
-  { key: 'S', name: 'G', notes: [43, 47, 50] },
-  { key: 'D', name: 'Am', notes: [45, 48, 52] },
-  { key: 'F', name: 'F', notes: [41, 45, 48] },
-  { key: 'Z', name: 'Cmaj7', notes: [48, 52, 55, 59] },
-  { key: 'X', name: 'G7', notes: [43, 47, 50, 53] },
-  { key: 'C', name: 'Am7', notes: [45, 48, 52, 55] },
-  { key: 'V', name: 'Fmaj7', notes: [41, 45, 48, 52] },
+export const defaultPianoChords: Chord[] = [
+  { root: 0, quality: '' },
+  { root: 7, quality: '' },
+  { root: 9, quality: 'm' },
+  { root: 5, quality: '' },
+  { root: 2, quality: 'm' },
+  { root: 4, quality: 'm' },
+  { root: 2, quality: '' },
+  { root: 4, quality: '' },
+  { root: 0, quality: 'maj7' },
+  { root: 7, quality: '7' },
+  { root: 9, quality: 'm7' },
+  { root: 5, quality: 'maj7' },
 ]
-export const chordRow = [...'ZXCVNM,.'].map((key, i) => ({ ...accompaniment[(i + 4) % 8], key }))
+const intervals: Record<Chord['quality'], number[]> = {
+  '': [0, 4, 7],
+  m: [0, 3, 7],
+  '7': [0, 4, 7, 10],
+  maj7: [0, 4, 7, 11],
+  m7: [0, 3, 7, 10],
+  sus2: [0, 2, 7],
+  sus4: [0, 5, 7],
+  '5': [0, 7, 12],
+}
+export const progressions = [
+  [0, 1, 2, 3],
+  [2, 3, 0, 1],
+  [3, 1, 5, 2],
+  [8, 9, 10, 11],
+].map((slots) => slots.map((i) => defaultPianoChords[i]))
+
+// Both layouts share the same slots, with the four progression chords under the left hand.
+export function pianoPads(oneRow: boolean, chords = defaultPianoChords) {
+  const keys = oneRow ? 'ZXCVNM,.' : 'QWERASDFZXCV'
+  return [...keys].map((key, i) => {
+    const slot = oneRow || i >= 8 ? i : (i + 4) % 8
+    const chord = chords[slot]
+    const bass = (chord.root < 5 ? 48 : 36) + chord.root
+    const notes = intervals[chord.quality].map((n) => bass + n)
+    return { key, slot, chord, name: chordName(chord), notes }
+  })
+}
+export type PianoChord = ReturnType<typeof pianoPads>[number]
+export function nextChordIndex(bank: PianoChord[], selected: number) {
+  const slot = bank[selected]?.slot ?? -1
+  const next = slot < 4 ? (slot + 1) % 4 : 0
+  return bank.findIndex((pad) => pad.slot === next)
+}
+const chordPref = 'justplay.piano.chords'
+export function loadPianoChords() {
+  try {
+    return restoreChords(JSON.parse(localStorage.getItem(chordPref) ?? 'null'), defaultPianoChords)
+  } catch {
+    return defaultPianoChords
+  }
+}
+export function savePianoChords(chords: Chord[]) {
+  try {
+    localStorage.setItem(chordPref, JSON.stringify(chords))
+  } catch {
+    /* Keep the changes for this session. */
+  }
+}
 
 // Four consecutive degrees per row, with the tonic under the right index finger.
 export function melodyKeys(scaleIndex: number, octave: number, shift: Accidental = 0) {

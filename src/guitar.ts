@@ -1,7 +1,7 @@
+import { chordName, restoreChords, type Chord } from './chords'
+export { chordName, qualities, roots, type Chord } from './chords'
+
 export const tuning = [40, 45, 50, 55, 59, 64]
-export const roots = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B']
-export const qualities = ['', 'm', '7', 'maj7', 'm7', 'sus2', 'sus4', '5'] as const
-export type Chord = { root: number; quality: (typeof qualities)[number] }
 // Slots index the user's saved chords. Layouts only change their keys and display order.
 const standard = [...'ASDFGHJKCVBN'].map((key, slot) => ({ key, slot }))
 const leftHand = [...'QWERASDFZXCV'].map((key, i) => ({ key, slot: i < 8 ? (i + 4) % 8 : i }))
@@ -203,17 +203,7 @@ export const defaultBanks: Chord[][] = [
 const storageKey = 'justplay.guitar.chords'
 export function restoreBanks(value: unknown): Chord[][] {
   if (!Array.isArray(value)) return defaultBanks
-  return defaultBanks.map((defaults, i) => {
-    const bank = value[i]
-    if (!Array.isArray(bank)) return defaults
-    // Keep custom slots from the original eight-pad layout.
-    return defaults.map((fallback, slot) => {
-      const c = bank[slot]
-      return Number.isInteger(c?.root) && c.root >= 0 && c.root < roots.length && qualities.includes(c.quality)
-        ? { root: c.root, quality: c.quality }
-        : fallback
-    })
-  })
+  return defaultBanks.map((defaults, i) => restoreChords(value[i], defaults))
 }
 export function loadBanks(): Chord[][] {
   try {
@@ -230,7 +220,6 @@ export function saveBanks(value: Chord[][]) {
     /* session only */
   }
 }
-export const chordName = (c: Chord, capo = 0) => roots[(c.root + capo) % 12] + c.quality
 
 // Frets in physical strumming order, 6th to 1st. The shortened seventh
 // voicings match the four-note chords in Midnight Groove.

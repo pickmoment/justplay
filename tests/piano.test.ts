@@ -2,8 +2,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   chromaticKeys,
-  accompaniment,
-  chordRow,
+  defaultPianoChords,
+  nextChordIndex,
+  pianoPads,
+  progressions,
   melodyKeys,
   clampOctave,
   easyKeys,
@@ -18,6 +20,10 @@ import {
   scaleKeys,
   scales,
 } from '../src/piano'
+import { restoreChords, roots, qualities } from '../src/chords'
+
+const accompaniment = pianoPads(false)
+const chordRow = pianoPads(true)
 
 test('C major starts on Q, A, Z at C5, C4, C3 and includes the next tonic', () => {
   const rows = scaleKeys(0, 0)
@@ -124,6 +130,52 @@ test('bottom row plays eight chords with C G Am F under the left hand', () => {
     assert.ok(notes.length >= 3 && notes.every((n, i) => n < 60 && (!i || n > notes[i - 1])))
   }
 })
+test('2 cycles through four slots, follows manual chords and starts over after a fill', () => {
+  for (const bank of [chordRow, accompaniment]) {
+    let selected = -1
+    for (const name of ['C', 'G', 'Am', 'F', 'C']) {
+      selected = nextChordIndex(bank, selected)
+      assert.equal(bank[selected].name, name)
+    }
+    for (const [i, pad] of bank.entries()) {
+      assert.equal(bank[nextChordIndex(bank, i)].slot, pad.slot < 4 ? (pad.slot + 1) % 4 : 0)
+    }
+  }
+})
+
+test('both layouts play the same edited progression and preserve the remaining slots', () => {
+  for (const preset of progressions) {
+    const chords = restoreChords(preset, defaultPianoChords)
+    const row = pianoPads(true, chords)
+    const split = pianoPads(false, chords)
+    assert.deepEqual(row.slice(4), chordRow.slice(4))
+    for (const pad of row) {
+      const match = split.find((c) => c.slot === pad.slot)!
+      assert.equal(match.name, pad.name)
+      assert.deepEqual(match.notes, pad.notes)
+    }
+  }
+  const restored = restoreChords(
+    [
+      { root: 10, quality: 'm7' },
+      { root: 12, quality: '' },
+      { root: 0, quality: 'bad' },
+    ],
+    defaultPianoChords,
+  )
+  assert.deepEqual(restored.slice(1), defaultPianoChords.slice(1))
+  const first = pianoPads(true, restored)[0]
+  assert.equal(first.name, 'B♭m7')
+  assert.deepEqual(first.notes, [46, 49, 53, 56])
+  for (const root of roots.keys()) {
+    for (const quality of qualities) {
+      const { notes } = pianoPads(true, [{ root, quality }, ...restored.slice(1)])[0]
+      assert.equal(notes[0] % 12, root)
+      assert.ok(notes.every((n, i) => n >= 41 && n <= 64 && (!i || n > notes[i - 1])))
+    }
+  }
+})
+
 test('split melody ascends across rows with middle C at J and never conflicts with chord keys', () => {
   const middle = melodyKeys(0, 0)
   assert.deepEqual(
@@ -148,7 +200,7 @@ test('split melody ascends across rows with middle C at J and never conflicts wi
       ] as const) {
         const keys = [...chords, ...melody, ...blackKeys(octave)].map((n) => n.key)
         assert.equal(keys.length, new Set(keys).size)
-        assert.ok(keys.every((k) => !'TYBGH1'.includes(k) && !Object.hasOwn(holdKeys, k)))
+        assert.ok(keys.every((k) => !'TYBGH12'.includes(k) && !Object.hasOwn(holdKeys, k)))
       }
     }
   }
