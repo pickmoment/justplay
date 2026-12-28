@@ -1,7 +1,11 @@
 ﻿import { useEffect, useMemo, useRef, useState } from 'react'
-import type { ReactNode } from 'react'
-import { flushSync } from 'react-dom'
-import { Keyboard, Piano as PianoIcon, Rows3, Hand } from 'lucide-react'
+import { Fragment, type ReactNode } from 'react'
+import { createPortal, flushSync } from 'react-dom'
+import { SoundPicker } from './SoundPicker'
+import { keyboardSound, soundStyle } from './keyboardSounds'
+import { Keyboard, Piano as PianoIcon, Rows3, Hand, GraduationCap, EyeOff, ChevronDown } from 'lucide-react'
+import { usePianoLesson } from './PianoLessonPanel'
+import { lessonOctave } from './pianoLesson'
 import { Drums } from './DrumSurface'
 import { HandSharp, KeySettings, MiddleKeys, RangeStrip } from './PianoControls'
 import { PianoChordEditor, usePianoChords } from './PianoChords'
@@ -43,23 +47,31 @@ function Tips({ children }: { children: ReactNode }) {
 }
 
 function Piano(props: PerformProps) {
-  const { play, end, allOff, lit, voices } = useVoices(props)
+  const lesson = usePianoLesson(props.free ? props.pianoStudio : undefined, props.disabled)
+  const [choosingSound, chooseSound] = useState(false)
+  const sounds = props.pianoStudio?.snapshot().keyboard ?? { main: 0 }
+  const soundName = keyboardSound(sounds.main).name
+  const soundLabel = sounds.left === undefined ? soundName : keyboardSound(sounds.left).name + ' + ' + soundName
+  const guided = lesson.active
+  const listening = guided && lesson.preview !== null
+  const blocked = props.disabled || lesson.picking || listening
+  const { play, end, allOff, lit, voices } = useVoices({ ...props, disabled: blocked })
   const [fixed, setOctave] = useState(0)
   const [bindings, setBindings] = useState(loadBindings)
   const [keySettings, setKeySettings] = useState(false)
   const [editingChords, setEditingChords] = useState(false)
-  const settings = keySettings || editingChords
+  const settings = keySettings || editingChords || choosingSound
   const [down, setDown] = useState(false)
   const [up, setUp] = useState(false)
   const [mode, setMode] = useState<'grid' | 'keyboard' | 'duo'>('grid')
   const grid = mode !== 'keyboard'
-  const duo = mode === 'duo'
+  const duo = !guided && mode === 'duo'
   const [oneRow, setOneRow] = useState(true)
   const [chordSlots, setChordSlots] = useState(loadPianoChords)
   const chordBank = useMemo(() => pianoPads(oneRow, chordSlots), [oneRow, chordSlots])
   const [accidentals, setAccidentals] = useState<Record<string, Modifier>>({})
   const [latched, setLatched] = useState<Accidental>(0)
-  const shifts = handShifts(accidentals, latched)
+  const shifts = handShifts(accidentals, guided ? 0 : latched)
   const activeHands = handShifts(accidentals, 0)
   const shortcuts = grid ? octaveShortcuts.grid : octaveShortcuts.keyboard
   function changeOctave(step: number) {
@@ -78,14 +90,19 @@ function Piano(props: PerformProps) {
       setAccidentals(next)
     })
   }
-  const octave = clampOctave(fixed + Number(up) - Number(down))
-  const [easy, setEasy] = useState(false)
-  const [scaleIndex, setScaleIndex] = useState(0)
+  const [easyMode, setEasy] = useState(false)
+  const easy = !guided && easyMode
+  const [scaleChoice, setScaleIndex] = useState(0)
+  const scaleIndex = guided ? 0 : scaleChoice
   const [pedal, setPedal] = useState(false)
   const [held, setHeld] = useState(false)
   const bed = useRef<HTMLDivElement>(null)
   const [layout, setLayout] = useState<'wide' | 'single' | 'double'>('wide')
   const compact = layout !== 'wide'
+  const split = props.free && layout === 'double'
+  const octave = guided
+    ? lessonOctave(lesson.preview ?? lesson.pending, grid, compact && !split ? 12 : 24)
+    : clampOctave(fixed + Number(up) - Number(down))
   useEffect(() => {
     const observer = new ResizeObserver(([entry]) => {
       const { width, height } = entry.contentRect
@@ -103,14 +120,40 @@ function Piano(props: PerformProps) {
   const numberStart = rowSize * rows.length
   const numbers = blackKeys(octave)
   const pads = [...rows.flat(), ...numbers]
+  function lessonIndex(n: number) {
+    if (grid) return pads.findIndex((pad) => pad.midi === n)
+    const index = n - base
+    return index >= 0 && index <= (compact && !split ? 12 : 24) ? index : -1
+  }
+  function highlighted(n: number, index: number, notes = lesson.preview ?? lesson.targets) {
+    if (!guided || !notes.includes(n)) return false
+    // A boundary C has two pads. Mark one so it never looks like a chord.
+    return lessonIndex(n) === index
+  }
   const keys = grid ? pads.map((p) => p.key).join('') : easy ? easyKeys : chromaticKeys
   const scale = scales[scaleIndex]
   const size = scale.steps.length
   const base = (easy ? scale.root : 60) + octave * 12
   const midi = (index: number) =>
     grid ? pads[index].midi : base + (easy ? scale.steps[index % size] + 12 * Math.floor(index / size) : index)
-  const sustain = pedal || held
-  const chords = usePianoChords({ ...props, disabled: !duo || props.disabled || settings }, sustain, chordBank)
+  const sustain = (!guided && pedal) || held
+  const chords = usePianoChords(
+    {
+      ...props,
+      disabled: !duo || props.disabled || settings,
+      onPlay: (n, v, _style, timing) => props.onPlay(n, v, soundStyle(sounds.left ?? sounds.main), timing),
+    },
+    sustain,
+    chordBank,
+  )
+  function keySound(index: number) {
+    const left = grid
+      ? index >= numberStart
+        ? index - numberStart < 2
+        : index % rowSize < 4
+      : index < (compact && !split ? octaveSize / 2 : octaveSize)
+    return soundStyle(!duo && left ? (sounds.left ?? sounds.main) : sounds.main)
+  }
   function pianoPitch(index: number) {
     const n = midi(index)
     const label = pitch(n)
@@ -122,8 +165,9 @@ function Piano(props: PerformProps) {
     return shift === 0 ? label.replace('D♯', 'E♭') : label
   }
   function hit(id: string, index: number, v: number) {
+    if (guided && (midi(index) < 0 || midi(index) > 127)) return
     if (sustain) end(id, true)
-    const voice = play(id, midi(index), v)
+    const voice = play(id, midi(index), v, keySound(index))
     if (grid && voice) voice.pad = { key: keys[index], label: pianoPitch(index) }
   }
   // The finger stays on its original pad even when a new range takes effect.
@@ -140,21 +184,27 @@ function Piano(props: PerformProps) {
   }
   function pad(index: number, extraClass = '') {
     const { key, midi: n } = pads[index]
+    if (guided && (n < 0 || n > 127)) return <button key={key} disabled aria-label="음역 밖" />
     const sounding = heldPitch(index)
-    const label = sounding ?? pianoPitch(index)
+    const label = guided ? pianoPitch(index) : (sounding ?? pianoPitch(index))
     return (
       <button
         key={key}
         type="button"
-        className={'scale-pad' + extraClass + (sounding ? ' ins-lit' : '')}
+        className={
+          'scale-pad' + extraClass + (sounding || (listening && highlighted(n, index)) ? ' ins-lit' : '')
+        }
+        data-target={(!listening && highlighted(n, index)) || undefined}
+        data-upcoming={(!listening && highlighted(n, index, lesson.upcoming)) || undefined}
+        data-mistake={lesson.mistake === n || undefined}
         data-play={index}
         aria-label={label + ' ' + key}
         onClick={(e) => {
-          if (!e.detail) play('accessible' + n, n, 0.76, undefined, 360)
+          if (!e.detail) play('accessible' + n, n, 0.76, keySound(index), 360)
         }}
       >
-        <kbd>{key}</kbd>
         <span>{label}</span>
+        <kbd>{key}</kbd>
       </button>
     )
   }
@@ -188,9 +238,10 @@ function Piano(props: PerformProps) {
     setMode(next)
   }
   useKeys(
-    props.disabled || settings,
+    blocked || settings,
     (code, v) => {
       const key = pianoKey(code)
+      if (guided && key !== 'Space' && (key.length !== 1 || !keys.includes(key))) return false
       if (key === 'Space') setHeld(true)
       else if (key === bindings[0]) setDown(true)
       else if (key === bindings[1]) setUp(true)
@@ -217,7 +268,7 @@ function Piano(props: PerformProps) {
       const key = pianoKey(code)
       if (key === 'Space') {
         setHeld(false)
-        if (!pedal) allOff(true)
+        if (!pedal || guided) allOff(true)
       } else if (key === bindings[0]) setDown(false)
       else if (key === bindings[1]) setUp(false)
       else {
@@ -228,9 +279,8 @@ function Piano(props: PerformProps) {
     },
     reset,
   )
-  const pointer = useTouch(hit, lift, props.disabled || duo)
+  const pointer = useTouch(hit, lift, blocked || duo)
   const melodyPointer = useTouch(hit, lift, props.disabled || !duo)
-  const split = props.free && layout === 'double'
   const octaveSize = easy ? size : 12
   const count = compact ? octaveSize + 1 : keys.length
   const whites = easy ? count : compact ? 8 : 15
@@ -245,20 +295,29 @@ function Piano(props: PerformProps) {
           const black = !easy && names[n % 12].includes('♯')
           const label = easy ? pitch(n).replace('D♯', 'E♭') : pitch(n)
           const left = black ? white - 0.3 : white++
+          const showHint = !listening && !(split && index === 12 && start === 0)
           return (
             <button
               key={index}
               type="button"
               data-play={index}
+              disabled={guided && n > 127}
               aria-label={label + ' ' + key}
-              className={'ins-key ' + (black ? 'ins-black' : 'ins-white') + (lit(n) ? ' ins-lit' : '')}
+              data-target={(showHint && highlighted(n, index)) || undefined}
+              data-upcoming={(showHint && highlighted(n, index, lesson.upcoming)) || undefined}
+              data-mistake={lesson.mistake === n || undefined}
+              className={
+                'ins-key ' +
+                (black ? 'ins-black' : 'ins-white') +
+                (lit(n) || (listening && highlighted(n, index)) ? ' ins-lit' : '')
+              }
               style={{ left: (100 * left) / whites + '%', width: (100 * (black ? 0.6 : 1)) / whites + '%' }}
               onClick={(e) => {
-                if (!e.detail) play('accessible' + n, n, 0.76, undefined, 360)
+                if (!e.detail) play('accessible' + n, n, 0.76, keySound(index), 360)
               }}
             >
-              <kbd>{key}</kbd>
               <span>{black ? names[n % 12] : label}</span>
+              <kbd>{key}</kbd>
             </button>
           )
         })}
@@ -268,98 +327,156 @@ function Piano(props: PerformProps) {
   return (
     <>
       <div className="ins-header piano-head">
-        <h2>그랜드 피아노</h2>
         <div className="layout-switch" role="group" aria-label="피아노 배열">
-          <button type="button" aria-pressed={mode === 'grid'} onClick={() => switchMode('grid')}>
+          {props.pianoStudio && (
+            <button
+              className="sound-open"
+              aria-label={'건반 음색 선택 · ' + soundLabel}
+              title={soundLabel}
+              aria-haspopup="dialog"
+              disabled={listening}
+              onClick={() => {
+                props.pianoStudio?.releaseAll()
+                chooseSound(true)
+              }}
+            >
+              <span>
+                {soundName}
+                {sounds.left !== undefined && ' +1'}
+              </span>
+              <b>음색</b>
+              <ChevronDown size={14} />
+            </button>
+          )}
+          <button type="button" aria-pressed={grid && !duo} onClick={() => switchMode('grid')}>
             <Rows3 size={15} />
             3단 연주
           </button>
-          <button type="button" aria-pressed={duo} onClick={() => switchMode('duo')}>
-            <Hand size={15} />
-            코드 + 멜로디
-          </button>
+          {!guided && (
+            <button
+              type="button"
+              className="duo-switch"
+              aria-label="코드 + 멜로디"
+              aria-pressed={duo}
+              onClick={() => switchMode('duo')}
+            >
+              <Hand size={15} />
+              <span>
+                코드<span> + 멜로디</span>
+              </span>
+            </button>
+          )}
           <button type="button" aria-pressed={!grid} onClick={() => switchMode('keyboard')}>
             <PianoIcon size={15} />
             건반
           </button>
-        </div>
-        <div className="piano-actions">
-          {(grid || easy) && (
-            <select
-              aria-label={duo ? '멜로디 음계' : '피아노 음계'}
-              className="ins-scale"
-              value={scaleIndex}
-              onChange={(e) => {
-                setScaleIndex(Number(e.currentTarget.value))
-                e.currentTarget.blur()
-              }}
-            >
-              {scales.map(({ name }, i) => (
-                <option value={i} key={name}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          )}
-          {grid ? (
-            <div className="accidental-switch" role="group" aria-label="반음 고정">
-              <button
-                type="button"
-                aria-pressed={latched === -1}
-                aria-label="반음 내리기"
-                title={duo ? '멜로디 반음 내리기 고정' : '양손 반음 내리기 고정'}
-                onClick={() => toggle(-1)}
-              >
-                <b>♭</b>
-              </button>
-              <button
-                type="button"
-                aria-pressed={latched === 1}
-                aria-label="반음 올리기"
-                title={
-                  duo
-                    ? '멜로디 반음 올리기 고정 · H를 누르면 일시 적용'
-                    : '양손 반음 올리기 고정 · 숫자 1을 누르면 일시 적용'
-                }
-                onClick={() => toggle(1)}
-              >
-                <b>♯</b>
-              </button>
-            </div>
-          ) : (
+          {guided && (
             <button
               type="button"
-              aria-pressed={easy}
-              title="선택한 음계에 맞는 음만 연주하기"
-              onClick={() => {
-                setEasy(!easy)
-              }}
+              className="lesson-memory"
+              aria-pressed={lesson.memory}
+              title="틀렸을 때만 정답 보기"
+              onClick={lesson.toggleMemory}
             >
-              쉬운 모드
+              <EyeOff size={15} />
+              암기 모드
             </button>
           )}
-          <button
-            type="button"
-            aria-pressed={sustain}
-            title="음을 길게 유지하기 (스페이스 바)"
-            onClick={() => {
-              if (pedal && !held) allOff(true)
-              setPedal(!pedal)
-            }}
-          >
-            <i className="ins-led" />
-            페달
-          </button>
-          <KeySettings
-            keys={bindings}
-            change={(keys) => {
-              setBindings(keys)
-              saveBindings(keys)
-            }}
-            onOpenChange={setKeySettings}
-          />
+          {props.free && props.pianoStudio && !guided && (
+            <button type="button" className="lesson-open" aria-haspopup="dialog" onClick={lesson.open}>
+              <GraduationCap size={16} />
+              따라 치기
+            </button>
+          )}
         </div>
+        {guided ? (
+          lesson.tools
+        ) : (
+          <div className="piano-actions">
+            {(grid || easy) && (
+              <select
+                aria-label={duo ? '멜로디 음계' : '피아노 음계'}
+                className="ins-scale"
+                value={scaleIndex}
+                onChange={(e) => {
+                  setScaleIndex(Number(e.currentTarget.value))
+                  e.currentTarget.blur()
+                }}
+              >
+                {scales.map(({ name }, i) => (
+                  <option value={i} key={name}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            )}
+            {grid ? (
+              <div className="accidental-switch" role="group" aria-label="반음 고정">
+                <button
+                  type="button"
+                  aria-pressed={latched === -1}
+                  aria-label="반음 내리기"
+                  title={duo ? '멜로디 반음 내리기 고정' : '양손 반음 내리기 고정'}
+                  onClick={() => toggle(-1)}
+                >
+                  <b>♭</b>
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={latched === 1}
+                  aria-label="반음 올리기"
+                  title={
+                    duo
+                      ? '멜로디 반음 올리기 고정 · H를 누르면 일시 적용'
+                      : '양손 반음 올리기 고정 · 숫자 1을 누르면 일시 적용'
+                  }
+                  onClick={() => toggle(1)}
+                >
+                  <b>♯</b>
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                aria-pressed={easy}
+                title="선택한 음계에 맞는 음만 연주하기"
+                onClick={() => {
+                  setEasy(!easy)
+                }}
+              >
+                쉬운 모드
+              </button>
+            )}
+            <button
+              type="button"
+              aria-pressed={sustain}
+              title="음을 길게 유지하기 (스페이스 바)"
+              onClick={() => {
+                if (pedal && !held) allOff(true)
+                setPedal(!pedal)
+              }}
+            >
+              <i className="ins-led" />
+              페달
+            </button>
+            <KeySettings
+              keys={bindings}
+              change={(keys) => {
+                setBindings(keys)
+                saveBindings(keys)
+              }}
+              onOpenChange={setKeySettings}
+            />
+          </div>
+        )}
       </div>
+      {lesson.picker}
+      {choosingSound &&
+        props.pianoStudio &&
+        createPortal(
+          <SoundPicker studio={props.pianoStudio} close={() => chooseSound(false)} />,
+          document.body,
+        )}
       {editingChords && (
         <PianoChordEditor
           oneRow={oneRow}
@@ -372,40 +489,56 @@ function Piano(props: PerformProps) {
           }}
         />
       )}
-      <div className="octave-panel">
-        {duo ? (
-          <div className="chord-controls">
-            <select
-              aria-label="코드 배치"
-              className="ins-scale"
-              value={oneRow ? 'row' : 'hands'}
-              onChange={(e) => {
-                reset()
-                setOneRow(e.currentTarget.value === 'row')
-                e.currentTarget.blur()
-              }}
-            >
-              <option value="row">아래줄 코드</option>
-              <option value="hands">양손 분리</option>
-            </select>
-            <button type="button" onClick={() => setEditingChords(true)}>
-              코드 편집
-            </button>
-            {chords.nextButton}
-          </div>
-        ) : (
-          <span>옥타브</span>
-        )}
-        {duo && <span className="melody-range-label">멜로디 옥타브</span>}
-        <RangeStrip value={octave} select={setOctave} shortcuts={shortcuts} />
-        <span className="octave-range">
-          {pianoPitch(grid ? numberStart - rowSize : 0)} –{' '}
-          {pianoPitch(grid ? rowSize - 1 : split ? octaveSize * 2 : count - 1)}
-        </span>
-      </div>
+      {guided ? (
+        lesson.panel((notes) =>
+          notes.map((n, i) => {
+            const index = lessonIndex(n)
+            return (
+              <Fragment key={n}>
+                {i > 0 && ' + '}
+                {index < 0 ? pitch(n) : pianoPitch(index)}
+                {index >= 0 && <small> ({keys[index]} 키)</small>}
+              </Fragment>
+            )
+          }),
+        )
+      ) : (
+        <div className="octave-panel">
+          {duo ? (
+            <div className="chord-controls">
+              <select
+                aria-label="코드 배치"
+                className="ins-scale"
+                value={oneRow ? 'row' : 'hands'}
+                onChange={(e) => {
+                  reset()
+                  setOneRow(e.currentTarget.value === 'row')
+                  e.currentTarget.blur()
+                }}
+              >
+                <option value="row">아래줄 코드</option>
+                <option value="hands">양손 분리</option>
+              </select>
+              <button type="button" onClick={() => setEditingChords(true)}>
+                코드 편집
+              </button>
+              {chords.nextButton}
+            </div>
+          ) : (
+            <span>옥타브</span>
+          )}
+          {duo && <span className="melody-range-label">멜로디 옥타브</span>}
+          <RangeStrip value={octave} select={setOctave} shortcuts={shortcuts} />
+          <span className="octave-range">
+            {pianoPitch(grid ? numberStart - rowSize : 0)} –{' '}
+            {pianoPitch(grid ? rowSize - 1 : split ? octaveSize * 2 : count - 1)}
+          </span>
+        </div>
+      )}
       <div
         className={
           'ins-piano ins-body' +
+          (guided ? ' guided' : '') +
           (duo
             ? ' piano-rows piano-duo ' + (oneRow ? 'chord-row' : 'chord-split')
             : grid
@@ -454,9 +587,9 @@ function Piano(props: PerformProps) {
         ) : grid ? (
           <>
             <div className="black-row" role="group" aria-label="중간 옥타브 검은건반">
-              {leftSharp}
+              {guided ? <span className="hand-sharp" aria-hidden="true" /> : leftSharp}
               {numbers.map((_, i) => pad(numberStart + i))}
-              {rightSharp}
+              {guided ? <span className="hand-sharp" aria-hidden="true" /> : rightSharp}
             </div>
             {rows.map((_, line) => (
               <div
@@ -466,10 +599,14 @@ function Piano(props: PerformProps) {
                 key={line}
               >
                 {hand(line, 0)}
-                <MiddleKeys line={line} changeOctave={changeOctave}>
-                  {leftSharp}
-                  {rightSharp}
-                </MiddleKeys>
+                {guided ? (
+                  <div className="middle-keys" />
+                ) : (
+                  <MiddleKeys line={line} changeOctave={changeOctave}>
+                    {leftSharp}
+                    {rightSharp}
+                  </MiddleKeys>
+                )}
                 {hand(line, 4)}
               </div>
             ))}
@@ -481,7 +618,15 @@ function Piano(props: PerformProps) {
           </>
         )}
       </div>
-      {duo ? (
+      {guided ? (
+        <div className="ins-tips lesson-tip">
+          {listening
+            ? '한 번 듣고 나면 연습하던 곳으로 돌아와요.'
+            : lesson.memory
+              ? '틀렸을 때만 오답은 빨간색, 정답은 연두색으로 보여요.'
+              : '지금은 연두색 건반 · 다음은 하늘색 원'}
+        </div>
+      ) : duo ? (
         chords.controls
       ) : (
         <Tips>

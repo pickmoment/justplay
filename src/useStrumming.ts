@@ -1,5 +1,13 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { dynamics, rhythmStep, stroke, type GuitarSettings, type Motion, type RhythmStep } from './guitar'
+import {
+  beatAccent,
+  dynamics,
+  rhythmStep,
+  stroke,
+  type GuitarSettings,
+  type Motion,
+  type RhythmStep,
+} from './guitar'
 import type { PerformProps, StrikeTiming } from './types'
 
 type StrumRun = {
@@ -28,9 +36,12 @@ export function useStrumming(
 ) {
   const [motion, setMotion] = useState<Motion>()
   const [holding, setHolding] = useState<Motion>()
-  const [pulse, setPulse] = useState(0)
+  const [pulse, setPulse] = useState({ index: 0, startBeat: 0 })
   const run = useRef<StrumRun | null>(null)
+  const gesture = useRef(0)
   const lastTap = useRef<{ time: number; motion: Motion; light: boolean } | undefined>(undefined)
+  const firstTap = useRef(0)
+  const bpm = props.free ? settings.bpm : props.bpm
   const timers = useRef<number[]>([])
   const queued = useRef(new Set<() => void>()).current
   const live = useRef({ spread, muted, strike, damp })
@@ -48,6 +59,7 @@ export function useStrumming(
   function stop() {
     clearTimeout(run.current?.timer)
     run.current = null
+    lastTap.current = undefined
     setHolding(undefined)
     cancelStroke()
   }
@@ -87,9 +99,24 @@ export function useStrumming(
     cancelStroke()
     const notes = strings()
     const { muted, spread } = live.current
-    const hits = stroke(notes, which, v, spread, step, settings.dynamics)
+    // Use the attack time, including lookahead, without delaying the player's input.
+    const now = props.audioTime()
+    const backing = props.backingBeat?.()
+    const start = timing.group.start ?? now
+    const startBeat =
+      backing === undefined ? ((start - firstTap.current) * bpm) / 60 : backing + ((start - now) * bpm) / 60
+    const accent =
+      which === 'down' || which === 'up'
+        ? beatAccent(settings.beatAccents, startBeat + (timing.offset * bpm) / 60, step?.strength)
+        : 1
+    const hits = stroke(notes, which, v, spread, step, settings.dynamics, gesture.current, accent)
     const gap = step?.gap ?? Infinity
-    const style = muted || step?.touch === 'mute' ? 'mute' : undefined
+    const style =
+      muted || step?.touch === 'mute'
+        ? 'mute'
+        : hits.length > 1 && (which === 'up' || which === 'down')
+          ? 'strum-' + which
+          : undefined
     for (const hit of hits) {
       const offset = timing.offset + hit.delay / 1000
       const off = props.onPlay(notes[hit.string], hit.velocity, style, {
@@ -107,11 +134,10 @@ export function useStrumming(
         }
         queued.delete(off)
         if (!hit.delay) {
-          // Lift the fretting hand on short strokes so the previous bass doesn't mask the upbeat.
-          if (step?.touch === 'chop' || step?.touch === 'mute' || step?.touch === 'brush')
-            live.current.damp(notes.map(() => -1))
+          // On a light return the fretting hand stays down, leaving the lower strings ringing.
+          if (step?.touch === 'chop' || step?.touch === 'mute') live.current.damp(notes.map(() => -1))
           else if (step?.index) live.current.damp(notes)
-          setPulse(step?.index ?? 0)
+          setPulse({ index: step?.index ?? 0, startBeat })
           setMotion(which)
           timers.current.push(window.setTimeout(() => setMotion(undefined), Math.min(110, gap * 700)))
         }
@@ -121,16 +147,22 @@ export function useStrumming(
     }
   }
   function start(which: Motion, v: number, owner?: string) {
+    const previous = lastTap.current
     stop()
     const group: StrikeTiming['group'] = {}
-    const bpm = props.free ? settings.bpm : props.bpm
     // Give quick, repeated taps of the same key a lighter return. A deliberate accent wins.
     const now = props.audioTime()
-    const previous = lastTap.current
-    const light = v < 1 && previous?.motion === which && !previous.light && now - previous.time < 72 / bpm
+    if (!previous || now - previous.time >= 240 / bpm) firstTap.current = now
+    const light =
+      !settings.beatAccents &&
+      v < 1 &&
+      previous?.motion === which &&
+      !previous.light &&
+      now - previous.time < 45 / bpm
     const initial = light ? v * (1 - 0.22 * dynamics[settings.dynamics].depth) : v
     lastTap.current = which === 'down' || which === 'up' ? { time: now, motion: which, light } : undefined
-    if (!owner || which === 'bass' || which === 'treble') {
+    if (lastTap.current) gesture.current++
+    if (!settings.autoStrum || !owner || which === 'bass' || which === 'treble') {
       schedule(which, initial, { group, offset: 0 })
       return
     }

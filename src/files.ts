@@ -1,5 +1,7 @@
 import { readMidi, writeMidi } from './midi'
 import { Engine } from './audio'
+import type { DrumVolumes } from './drums'
+import { keyboardSound, soundProgram } from './keyboardSounds'
 import { emptyProject, uid } from './project'
 import { audible, position, tracks, type Mixer, type Note, type Project, type Track } from './types'
 
@@ -226,7 +228,7 @@ function encodeWav(audio: AudioBuffer): Blob {
   return new Blob([wav], { type: 'audio/wav' })
 }
 
-async function writeWav(project: Project, master: number): Promise<Blob> {
+async function writeWav(project: Project, master: number, drumVolumes: DrumVolumes): Promise<Blob> {
   if (typeof OfflineAudioContext === 'undefined') throw new Error('이 브라우저에서는 WAV로 내보낼 수 없습니다.')
   const secondsPerBeat = 60 / project.bpm
   const loopEnd = project.bars * 4 * secondsPerBeat
@@ -236,15 +238,16 @@ async function writeWav(project: Project, master: number): Promise<Blob> {
     .sort((a, b) => a.time - b.time)
   let renderSeconds = loopEnd
   for (const note of notes) {
+    const tail = note.track === 'piano' ? keyboardSound(soundProgram(note.style)).release * 7 : 0.46
     const end =
       note.track === 'drums'
         ? note.time + ([49, 51, 52, 53, 55, 57, 59].includes(note.midi) ? 3.65 : 1.6)
-        : Math.min(loopEnd, Math.max(note.time + 0.031, note.time + note.duration * secondsPerBeat)) + 0.46
+        : Math.min(loopEnd, Math.max(note.time + 0.031, note.time + note.duration * secondsPerBeat)) + tail
     renderSeconds = Math.max(renderSeconds, end)
   }
   const sampleRate = 44100
   const context = new OfflineAudioContext(2, Math.ceil(renderSeconds * sampleRate), sampleRate)
-  const engine = new Engine(context)
+  const engine = new Engine(context, drumVolumes)
   await engine.load().catch(() => {
     /* Engine can render with synthesized voices. */
   })
@@ -256,9 +259,14 @@ async function writeWav(project: Project, master: number): Promise<Blob> {
   return encodeWav(await context.startRendering())
 }
 
-export async function exportFile(project: Project, format: 'json' | 'mid' | 'wav', master = 1): Promise<Blob> {
+export async function exportFile(
+  project: Project,
+  format: 'json' | 'mid' | 'wav',
+  master = 1,
+  drumVolumes: DrumVolumes = {},
+): Promise<Blob> {
   if (format === 'json')
     return new Blob([JSON.stringify({ ...project, version: 1 }, null, 2)], { type: 'application/json' })
   if (format === 'mid') return writeMidi(project)
-  return writeWav(project, master)
+  return writeWav(project, master, drumVolumes)
 }

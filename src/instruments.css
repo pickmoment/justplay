@@ -225,23 +225,27 @@
   color: #43434c;
 }
 .ins-key span {
-  font:
-    550 11.5px/1 system-ui,
-    sans-serif;
-  color: #797983;
+  font-size: 16px;
+  font-weight: 720;
+  line-height: 1;
+  color: inherit;
   letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
 }
 .ins .ins-key kbd {
   padding: 0;
   border: none;
   background: transparent;
   color: inherit;
-  font-size: 15px;
-  font-weight: 650;
-  height: 18px;
+  font-size: 12px;
+  font-weight: 550;
+  opacity: 0.72;
+  min-width: 0;
+  height: auto;
 }
 .ins button.ins-black {
   z-index: 2;
+  gap: 5px;
   height: 61%;
   padding-bottom: 14px;
   border: 1px solid #0a0a0e;
@@ -257,7 +261,7 @@
       #141418
     ),
     linear-gradient(#111116 4%, #24242a 80%, #34343b 90%, #121215 100%);
-  color: #d0d0d8;
+  color: #f5f5fa;
   box-shadow:
     inset 0 -8px #0e0e12,
     inset 0 -9px #5b5a63,
@@ -265,11 +269,10 @@
     2px 4px 9px #0d0c1138;
 }
 .ins .ins-black kbd {
-  font-size: 12.5px;
-  font-weight: 550;
+  font-size: 11px;
 }
 .ins .ins-black span {
-  display: none;
+  font-size: 13px;
 }
 .ins button.ins-white.ins-lit {
   background: linear-gradient(#9c92b1, #ddd2ff 35%, var(--accent));
@@ -279,9 +282,6 @@
   padding-bottom: 15px;
   color: #31284f;
   transition: none;
-}
-.ins .ins-white.ins-lit span {
-  color: #594682;
 }
 .ins button.ins-black.ins-lit {
   background: linear-gradient(#161223, #3a2e5d 25%, #7962b8 88%, var(--accent));
@@ -522,11 +522,11 @@
   .ins .ins-wide {
     display: none;
   }
-  .ins .ins-key kbd {
-    font-size: 13px;
+  .ins .ins-key span {
+    font-size: 14px;
   }
-  .ins .ins-black kbd {
-    font-size: 11px;
+  .ins .ins-black span {
+    font-size: 12px;
   }
   .ins .ins-pad {
     gap: 6px;
@@ -660,20 +660,6 @@
 @media (pointer: coarse) {
   .ins .ins-key kbd {
     display: none;
-  }
-  .ins .ins-key span {
-    font-size: 13px;
-    font-weight: 600;
-  }
-  .ins .ins-black span {
-    display: inline;
-    color: inherit;
-    font-size: 11px;
-  }
-  @container (max-width: 255px) {
-    .ins .ins-black span {
-      display: none;
-    }
   }
   .ins .ins-strong,
   .ins .ins-wide,

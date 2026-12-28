@@ -36,6 +36,22 @@
     assert(rms(await play('piano', 60)) > .001, 'Notes sound during sample loading')
     await preloadSamples()
     assert(true, 'All local recordings decode')
+    for (const program of [14, 114, 98, 77, 46, 88]) {
+      const note = await render(engine => {
+        const release = engine.play('piano', 60, .8, 0, undefined, 'keys:' + program)
+        release(3)
+      }, 8)
+      const held = rms(note, 2.8, 3)
+      const fading = rms(note, 3.2, 3.4)
+      const late = rms(note, 3.8, 4)
+      assert(held > .001 && fading > held * .15 && fading < held && late < fading && rms(note, 7.6) === 0,
+        'Meditation program ' + program + ' sustains, fades on release and stops')
+    }
+    const preview = await render(engine => {
+      const cancel = engine.play('piano', 60, .8, 0, .55, 'keys:14')
+      cancel(.7, 'cancel')
+    })
+    assert(rms(preview, .55, .65) > .001 && rms(preview, .75) === 0, 'Replacing a preview clears the previous tail')
     for (const [track, keys] of Object.entries({
       piano: [24, 60, 73, 108], guitar: Array.from({length:35},(_,i)=>40+i), bass: [28, 41, 52],
       drums: [36, 37, 38, 39, 40, 42, 44, 45, 46, 47, 49, 50, 51, 53]

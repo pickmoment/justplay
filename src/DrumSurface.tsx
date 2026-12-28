@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { LoopSwitch, LoopStrip, FreeTempo } from './LoopStrip'
-import { Hand, Keyboard } from 'lucide-react'
+import { Hand, Keyboard, SlidersVertical, X, RotateCcw, VolumeX } from 'lucide-react'
+import { createPortal } from 'react-dom'
+import type { CSSProperties } from 'react'
 import {
   drumNames,
   drumIndex,
@@ -10,6 +12,7 @@ import {
   techniques,
   drumPreferences,
   saveDrumPreferences,
+  type DrumVolumes,
 } from './drums'
 import { useKeys, useTouch, useVoices } from './performance'
 import type { PerformProps, StrikeTiming } from './types'
@@ -63,6 +66,83 @@ function DrumIcon({ midi }: { midi: number }) {
         </>
       )}
     </svg>
+  )
+}
+
+type Mix = NonNullable<PerformProps['drumMix']>
+const mixOrder = [36, 42, 38, 46, 37, 44, 40, 49, 50, 51, 47, 53, 45, 39]
+
+export function DrumMixer({ mix, close }: { mix: Mix; close: () => void }) {
+  const [levels, setLevels] = useState(mix.levels)
+  const dialog = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    if (dialog.current && !dialog.current.open) dialog.current.showModal()
+  }, [])
+  function apply(next: DrumVolumes) {
+    mix.set(next)
+    setLevels(next)
+  }
+  return (
+    <dialog
+      ref={dialog}
+      className="drum-mix"
+      aria-label="드럼 믹서"
+      onKeyDown={(e) => e.stopPropagation()}
+      onClose={close}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) close()
+      }}
+    >
+      <div className="sheet">
+        <div className="sheet-head">
+          <h2>드럼 믹서</h2>
+          <button className="mix-reset" onClick={() => apply({})}>
+            <RotateCcw size={14} />
+            전체 초기화
+          </button>
+          <button className="icon" aria-label="닫기" onClick={close}>
+            <X size={19} />
+          </button>
+        </div>
+        <p>이름을 눌러 소리를 듣고, 수치를 누르면 100%로 돌아갑니다.</p>
+        <div className="mix-channels">
+          {mixOrder.map((midi) => {
+            const name = drumNames[midi]
+            const value = levels[midi] ?? 100
+            const set = (level: number) => apply({ ...levels, [midi]: level })
+            return (
+              <div className="mix-channel" key={midi}>
+                <button aria-label={name + ' 미리 듣기'} onClick={() => mix.preview(midi)}>
+                  {value === 0 ? <VolumeX size={20} /> : <DrumIcon midi={midi} />}
+                  {name}
+                </button>
+                <input
+                  type="range"
+                  className="slider"
+                  aria-label={name + ' 볼륨'}
+                  aria-valuetext={value + '%'}
+                  min="0"
+                  max="150"
+                  value={value}
+                  style={{ '--level': (value / 150) * 100 + '%' } as CSSProperties}
+                  onChange={(e) => set(+e.target.value)}
+                />
+                <button
+                  className="mix-value"
+                  aria-label={name + ' 볼륨 초기화'}
+                  title="100%로 초기화"
+                  disabled={value === 100}
+                  onClick={() => set(100)}
+                >
+                  {value}%
+                </button>
+              </div>
+            )
+          })}
+        </div>
+        <p>이 브라우저에서 모든 곡의 연주와 WAV에 적용됩니다. MIDI 강약은 유지됩니다.</p>
+      </div>
+    </dialog>
   )
 }
 
@@ -139,7 +219,7 @@ function useDrums(props: PerformProps, single: boolean, bpm: number, dynamic: bo
   useKeys(
     props.disabled,
     (key, v) => {
-      const loop = props.drumLoop
+      const loop = props.drumLoop?.snapshot().synced ? undefined : props.drumLoop
       if (loop && key === 'T') {
         loop.toggleMetro()
         return true
@@ -178,14 +258,20 @@ function useDrums(props: PerformProps, single: boolean, bpm: number, dynamic: bo
 const noLoop = () => () => {}
 export function Drums(props: PerformProps) {
   const [settings, set] = useState(drumPreferences)
+  const [mixing, setMixing] = useState(false)
   const [dynamic, setDynamic] = useState(true)
   const { single } = settings
   const loop = props.drumLoop
   const bpm = useSyncExternalStore(loop?.subscribe ?? noLoop, () => loop?.tempo ?? props.bpm)
   const looping = useSyncExternalStore(loop?.subscribe ?? noLoop, () => loop?.snapshot().open ?? false)
-  const { pads, pointer, lit, hit } = useDrums(props, single, bpm, dynamic)
+  const { pads, pointer, lit, hit } = useDrums(
+    { ...props, disabled: props.disabled || mixing },
+    single,
+    bpm,
+    dynamic,
+  )
   useEffect(() => {
-    if (loop) saveDrumPreferences({ single, bpm: loop.tempo })
+    if (loop) saveDrumPreferences({ single, bpm: loop.tempo, autoStart: loop.snapshot().autoStart })
   }, [single, loop])
   return (
     <>
@@ -193,6 +279,17 @@ export function Drums(props: PerformProps) {
         <div className="drum-title">
           <h2>드럼 키트</h2>
           {loop && <LoopSwitch loop={loop} />}
+          {props.drumMix && (
+            <button
+              className="loop-switch"
+              aria-haspopup="dialog"
+              aria-label="드럼 믹서"
+              onClick={() => setMixing(true)}
+            >
+              <SlidersVertical size={16} />
+              믹서
+            </button>
+          )}
         </div>
         <div className="ins-options">
           <div className="ins-techniques" role="group" aria-label="드럼 배치">
@@ -215,6 +312,9 @@ export function Drums(props: PerformProps) {
         </div>
       </div>
       {loop && <LoopStrip loop={loop} />}
+      {mixing &&
+        props.drumMix &&
+        createPortal(<DrumMixer mix={props.drumMix} close={() => setMixing(false)} />, document.body)}
       <div
         className={'ins-body ins-pads' + (single ? '' : ' drum-duo')}
         onPointerDownCapture={() => {

@@ -1,4 +1,13 @@
 ﻿import { audible, tracks, type Mixer, type Track } from './types'
+import { drumGain, drumKey, type DrumVolumes } from './drums'
+import {
+  keyboardSample,
+  keyboardSampleRate,
+  keyboardSound,
+  keyboardSounds,
+  loadKeyboardSounds,
+  soundProgram,
+} from './keyboardSounds'
 
 // Decoded buffers are reusable across the live and offline contexts.
 const roots = {
@@ -8,6 +17,32 @@ const roots = {
   drums: [36, 37, 38, 40, 42, 44, 45, 46, 47, 49, 50, 51, 53],
 }
 const samples = new Map<string, AudioBuffer>()
+const banks = new Map<number, AudioBuffer[]>()
+const fetching = new Map<number, Promise<void>>()
+let bankDecoder: OfflineAudioContext | undefined
+export function loadKeyboardBank(program: number) {
+  if (!program || banks.has(program)) return Promise.resolve()
+  const pending = fetching.get(program)
+  if (pending) return pending
+  const request = (async () => {
+    const response = await fetch(import.meta.env.BASE_URL + 'sounds/keys-' + program + '.mp3')
+    if (!response.ok) throw new Error('Missing keyboard bank ' + program)
+    const ctx = (bankDecoder ??= new OfflineAudioContext(1, 1, keyboardSampleRate))
+    const bank = await ctx.decodeAudioData(await response.arrayBuffer())
+    // Separate slots so slowing down a short instrument can never play the next attack.
+    const frames = 3 * ctx.sampleRate
+    const count = keyboardSample(program, 127).index + 1
+    if (bank.length < count * frames - 512) throw new Error('Incomplete keyboard bank ' + program)
+    const sounds = Array.from({ length: count }, (_, i) => {
+      const sound = ctx.createBuffer(1, frames, ctx.sampleRate)
+      bank.copyFromChannel(sound.getChannelData(0), 0, i * frames)
+      return sound
+    })
+    banks.set(program, sounds)
+  })().finally(() => fetching.delete(program))
+  fetching.set(program, request)
+  return request
+}
 const drumLayers = ['38-ghost', '38-soft', '38-hard', '42-soft', '42-hard']
 function drumLayer(key: number, v: number) {
   if (key === 38 && v < 0.36) return '38-ghost'
@@ -22,9 +57,14 @@ let loading: Promise<void> | undefined
 export async function preloadSamples(context?: BaseAudioContext): Promise<void> {
   if (loading) return loading
   const decoder = context ?? new OfflineAudioContext(2, 1, 44100)
+  const { main, left } = loadKeyboardSounds()
   const queue = [
+    ...[...new Set([main, left])].filter(Boolean).map((n) => 'keys-' + n),
     ...drumLayers.map((n) => 'drums-' + n),
     ...tracks.flatMap((t) => roots[t].map((n) => t + '-' + n)),
+    ...keyboardSounds
+      .filter((s) => s.program && s.program !== main && s.program !== left)
+      .map((s) => 'keys-' + s.program),
   ].filter((k) => !samples.has(k))
   const failed: string[] = []
   // Bound the number of simultaneous decodes on mobile browsers.
@@ -32,6 +72,10 @@ export async function preloadSamples(context?: BaseAudioContext): Promise<void> 
     while (queue.length) {
       const key = queue.shift()!
       try {
+        if (key.startsWith('keys-')) {
+          await loadKeyboardBank(Number(key.slice(5)))
+          continue
+        }
         const response = await fetch(import.meta.env.BASE_URL + 'sounds/' + key + '.mp3')
         if (!response.ok) throw new Error(key)
         samples.set(key, await decoder.decodeAudioData(await response.arrayBuffer()))
@@ -61,16 +105,6 @@ const drumLevel: Record<number, number> = {
   51: 1.08,
   53: 0.79,
 }
-const gm: Record<number, number> = {
-  35: 36,
-  41: 45,
-  43: 45,
-  48: 47,
-  52: 49,
-  55: 49,
-  57: 49,
-  59: 51,
-}
 const pitch = (n: number) => Math.pow(2, n / 12)
 type Voice = { hat: number; start: number; cut: (when: number) => void; loop: boolean }
 
@@ -92,12 +126,16 @@ export class Engine {
   private readonly ctx: BaseAudioContext
   private readonly master: GainNode
   private readonly buses: Record<Track, GainNode>
+  private readonly drumBuses = new Map<number, GainNode>()
   private readonly voices = new Set<Voice>()
   private readonly hats = new Set<Voice>()
   private noise?: AudioBuffer
   private clap?: AudioBuffer
 
-  constructor(context: BaseAudioContext) {
+  constructor(
+    context: BaseAudioContext,
+    private drumVolumes: DrumVolumes = {},
+  ) {
     this.ctx = context
     this.master = context.createGain()
     // A static soft knee leaves quiet notes untouched and adds no look-ahead latency.
@@ -134,6 +172,20 @@ export class Engine {
   setMaster(volume: number) {
     this.adjust(this.master.gain, volume)
   }
+  setDrumVolumes(levels: DrumVolumes) {
+    this.drumVolumes = levels
+    for (const [key, bus] of this.drumBuses) this.adjust(bus.gain, drumGain(levels, key))
+  }
+  private drumBus(key: number) {
+    let bus = this.drumBuses.get(key)
+    if (!bus) {
+      bus = this.ctx.createGain()
+      bus.gain.value = drumGain(this.drumVolumes, key)
+      bus.connect(this.buses.drums)
+      this.drumBuses.set(key, bus)
+    }
+    return bus
+  }
 
   private trackVoice(source: AudioScheduledSourceNode, gate: GainNode, start: number, hat = 0, loop = false) {
     let end = Infinity
@@ -169,9 +221,9 @@ export class Engine {
     this.hats.clear()
   }
 
-  stopLoop() {
+  stopLoop(futureOnly = false) {
     for (const voice of this.voices)
-      if (voice.loop) {
+      if (voice.loop && (!futureOnly || voice.start >= this.ctx.currentTime)) {
         voice.cut(this.ctx.currentTime)
         this.hats.delete(voice)
       }
@@ -206,10 +258,16 @@ export class Engine {
     const slide = guitar && /^slide:-?[1-7]$/.test(style ?? '') ? Number(style!.slice(6)) : 0
     const connected = guitar && (style === 'legato' || slide !== 0)
     const v = Math.max(0, Math.min(1, velocity))
-    const key = drum ? (gm[midi] ?? midi) : midi
-    const root = drum ? key : roots[track].reduce((a, b) => (Math.abs(a - key) <= Math.abs(b - key) ? a : b))
-    const buffer =
-      drum && key === 39
+    const key = drum ? drumKey(midi) : midi
+    const program = track === 'piano' ? soundProgram(style) : 0
+    const bank = banks.get(program)
+    const slot = bank && keyboardSample(program, midi)
+    const root =
+      slot?.root ??
+      (drum ? key : roots[track].reduce((a, b) => (Math.abs(a - key) <= Math.abs(b - key) ? a : b)))
+    const buffer = slot
+      ? bank[slot.index]
+      : drum && key === 39
         ? (this.clap ??= noiseBuffer(ctx, true))
         : ((drum ? samples.get('drums-' + drumLayer(key, v)) : undefined) ?? samples.get(track + '-' + root))
     const tone = ctx.createBiquadFilter()
@@ -232,13 +290,28 @@ export class Engine {
               ? 650 + 12300 * v ** 2.6 + hz * 1.7
               : 1300 + 11800 * v ** 2 + hz * 1.5
     tone.frequency.value = Math.min(cutoff, ctx.sampleRate * 0.48)
-    tone.connect(env).connect(gate).connect(this.buses[track])
+    if (guitar && (style === 'strum-down' || style === 'strum-up')) {
+      // A brief, bright pick attack gives way to the warmer sound of the ringing string.
+      const edge = style === 'strum-up' ? 1800 : 1100
+      tone.frequency.setValueAtTime(Math.min(cutoff * 1.16 + edge, ctx.sampleRate * 0.48), at)
+      tone.frequency.setTargetAtTime(cutoff * 0.82, at + 0.008, 0.038)
+    }
+    tone
+      .connect(env)
+      .connect(gate)
+      .connect(drum ? this.drumBus(key) : this.buses[track])
     let source: AudioScheduledSourceNode
     if (buffer) {
       const sample = ctx.createBufferSource()
       source = sample
       sample.buffer = buffer
       sample.playbackRate.value = pitch(key - root)
+      if (slot?.sustain) {
+        // Loop in source time. Pitch shifting already scales both boundaries.
+        sample.loop = true
+        sample.loopStart = 1.05
+        sample.loopEnd = slot.loopEnd
+      }
       if (guitar) {
         if (connected) {
           // Skip the pick attack and crossfade with the previous fret.
@@ -281,15 +354,15 @@ export class Engine {
       drum && (key === 46 || key === 42 || key === 44) ? key : 0,
       loop,
     )
-    const release = (when = ctx.currentTime) => {
-      if (when < at) {
+    const release = (when = ctx.currentTime, mode?: 'cancel') => {
+      if (when < at || mode === 'cancel') {
         fade(when, 0.003)
         return
       }
       if (!drum)
         fade(
           Math.max(at + 0.031, when),
-          mute ? 0.012 : track === 'piano' ? 0.065 : track === 'bass' ? 0.019 : 0.016,
+          mute ? 0.012 : track === 'piano' ? keyboardSound(program).release : track === 'bass' ? 0.019 : 0.016,
         )
     }
     if (duration !== undefined || mute) release(at + Math.min(duration ?? Infinity, mute ? 0.095 : Infinity))

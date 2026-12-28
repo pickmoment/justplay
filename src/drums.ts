@@ -15,6 +15,33 @@ export const drumNames: Record<number, string> = {
   49: '크래시',
 }
 
+// Imported GM aliases share their sample's channel, as do rolls, ghost notes and flams.
+const aliases: Record<number, number> = { 35: 36, 41: 45, 43: 45, 48: 47, 52: 49, 55: 49, 57: 49, 59: 51 }
+export const drumKey = (midi: number) => aliases[midi] ?? midi
+export type DrumVolumes = Partial<Record<number, number>>
+export const drumGain = (levels: DrumVolumes, midi: number) => (levels[drumKey(midi)] ?? 100) / 100
+const mixKey = 'justplay.drums.volumes'
+export function loadDrumVolumes(): DrumVolumes {
+  const levels: DrumVolumes = {}
+  try {
+    const saved = JSON.parse(localStorage.getItem(mixKey) ?? '{}')
+    for (const midi of Object.keys(drumNames).map(Number)) {
+      const value = saved?.[midi]
+      if (Number.isInteger(value) && value >= 0 && value <= 150) levels[midi] = value
+    }
+  } catch {
+    // The default mix works without browser storage.
+  }
+  return levels
+}
+export function saveDrumVolumes(levels: DrumVolumes) {
+  try {
+    localStorage.setItem(mixKey, JSON.stringify(levels))
+  } catch {
+    // Keep the live mix for this session.
+  }
+}
+
 export type DrumPad = {
   key: string
   midi: number
@@ -82,11 +109,11 @@ export function drumPreferences() {
       saved.bpm >= 40 &&
       saved.bpm <= 240
     )
-      return { single: saved.single as boolean, bpm: saved.bpm as number }
+      return { single: saved.single as boolean, bpm: saved.bpm as number, autoStart: saved.autoStart === true }
   } catch {
     // Storage may be unavailable.
   }
-  return { single: false, bpm: 96 }
+  return { single: false, bpm: 96, autoStart: false }
 }
 export function saveDrumPreferences(settings: ReturnType<typeof drumPreferences>) {
   try {

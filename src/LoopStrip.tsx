@@ -1,14 +1,28 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { Repeat2, Play, Square, Undo2, Trash2, Save, Metronome, Grid2X2, Minus, Plus } from 'lucide-react'
+import {
+  Repeat2,
+  Play,
+  Square,
+  Undo2,
+  Trash2,
+  Save,
+  Metronome,
+  Grid2X2,
+  Minus,
+  Plus,
+  SlidersHorizontal,
+} from 'lucide-react'
+import { LoopEditor } from './LoopEditor'
 import { clamp } from './project'
 import type { DrumLoop } from './drumLoop'
 
 export function LoopSwitch({ loop }: { loop: DrumLoop }) {
-  const { open } = useSyncExternalStore(loop.subscribe, loop.snapshot)
+  const { open, synced } = useSyncExternalStore(loop.subscribe, loop.snapshot)
   return (
     <button
       type="button"
       className="loop-switch"
+      disabled={synced}
       aria-pressed={open}
       aria-label="드럼 루프"
       onClick={loop.toggle}
@@ -20,11 +34,12 @@ export function LoopSwitch({ loop }: { loop: DrumLoop }) {
 }
 
 export function LoopStrip({ loop }: { loop: DrumLoop }) {
-  const { open, armed, running, snap, bars, layers, canRestore } = useSyncExternalStore(
+  const { open, armed, running, snap, bars, layers, canRestore, synced, autoStart } = useSyncExternalStore(
     loop.subscribe,
     loop.snapshot,
   )
   const [saving, setSaving] = useState(false)
+  const [editing, setEditing] = useState(false)
   const head = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!running) return
@@ -38,9 +53,9 @@ export function LoopStrip({ loop }: { loop: DrumLoop }) {
   }, [running, loop, bars])
   if (!open) return null
   const count = layers.length
-  const label = running ? (armed ? '쌓는 중' : '재생 중') : armed ? '첫 타격으로 시작' : '정지'
+  const label = synced ? '연주 녹음' : running ? (armed ? '쌓는 중' : '재생 중') : armed ? '입력 대기' : '정지'
   return (
-    <section className="loop-strip" aria-label="루프 연주">
+    <section className="loop-strip" aria-label="루프 연주" inert={synced}>
       <div className="loop-transport">
         <button
           className="loop-play"
@@ -77,6 +92,18 @@ export function LoopStrip({ loop }: { loop: DrumLoop }) {
         </select>
       </div>
       <div className="loop-display">
+        <select
+          aria-label="루프 쌓기 시작 방식"
+          title={autoStart ? '쌓기를 켜면 바로 시작' : '첫 타격을 1박으로 시작'}
+          value={autoStart ? 'auto' : 'hit'}
+          onChange={(e) => {
+            loop.setAutoStart(e.target.value === 'auto')
+            e.target.blur()
+          }}
+        >
+          <option value="hit">첫 타격</option>
+          <option value="auto">자동 시작</option>
+        </select>
         <span className="loop-status" role="status">
           {label}
           {!!count && <b>{count}겹</b>}
@@ -87,6 +114,19 @@ export function LoopStrip({ loop }: { loop: DrumLoop }) {
           ))}
           {running && <div className="loop-head" ref={head} />}
         </div>
+        <button
+          className="loop-edit"
+          aria-label="루프 편집"
+          aria-haspopup="dialog"
+          disabled={!count}
+          onClick={() => {
+            window.dispatchEvent(new Event('justplay:release'))
+            if (loop.hasNotes) setEditing(true)
+          }}
+        >
+          <SlidersHorizontal size={15} />
+          편집
+        </button>
       </div>
       <div className="loop-tools">
         <button
@@ -126,15 +166,17 @@ export function LoopStrip({ loop }: { loop: DrumLoop }) {
           <span>저장</span>
         </button>
       </div>
+      {editing && <LoopEditor loop={loop} close={() => setEditing(false)} />}
     </section>
   )
 }
 
 export function FreeTempo({ loop }: { loop: DrumLoop }) {
+  const synced = useSyncExternalStore(loop.subscribe, () => loop.snapshot().synced)
   const bpm = useSyncExternalStore(loop.subscribe, () => loop.tempo)
   const tempo = (v: number) => loop.setTempo(clamp(Math.round(v) || bpm, 40, 240))
   return (
-    <div className="ins-octave drum-tempo">
+    <div className="ins-octave drum-tempo" inert={synced}>
       <button aria-label="템포 낮추기" disabled={bpm <= 40} onClick={() => tempo(bpm - 1)}>
         <Minus size={15} />
       </button>
@@ -166,6 +208,7 @@ export function FreeTempo({ loop }: { loop: DrumLoop }) {
 }
 
 export function FreeMetro({ loop }: { loop: DrumLoop }) {
+  const synced = useSyncExternalStore(loop.subscribe, () => loop.snapshot().synced)
   const on = useSyncExternalStore(loop.subscribe, () => loop.snapshot().metro)
   const indicator = useRef<HTMLSpanElement>(null)
   useEffect(() => {
@@ -185,6 +228,7 @@ export function FreeMetro({ loop }: { loop: DrumLoop }) {
   return (
     <button
       className="icon free-metro"
+      disabled={synced}
       onClick={loop.toggleMetro}
       aria-label="메트로놈"
       title="메트로놈"
@@ -197,12 +241,12 @@ export function FreeMetro({ loop }: { loop: DrumLoop }) {
 }
 
 export function LoopBacking({ loop }: { loop: DrumLoop }) {
-  const { running, metro, layers } = useSyncExternalStore(loop.subscribe, loop.snapshot)
+  const { running, metro, layers, synced } = useSyncExternalStore(loop.subscribe, loop.snapshot)
   if (!running && !metro) return null
   return (
     <div className="free-backing">
       <FreeTempo loop={loop} />
-      <button className="loop-backing" onClick={loop.stop}>
+      <button className="loop-backing" disabled={synced} onClick={loop.stop}>
         <Square size={11} fill="currentColor" />
         {running && layers.length ? '드럼 루프' : '메트로놈'} 정지
       </button>

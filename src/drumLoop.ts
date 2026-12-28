@@ -1,5 +1,6 @@
 import { emptyProject, uid } from './project'
 import { drumPreferences, saveDrumPreferences } from './drums'
+import { stepOf } from './loopPattern'
 import { position, type Note, type Project } from './types'
 
 type LoopAudio = {
@@ -7,19 +8,20 @@ type LoopAudio = {
   time: () => number
   play: (note: Note, when: number) => void
   click: (when: number, accent: boolean) => void
-  silence: () => void
+  silence: (futureOnly?: boolean) => void
   save: (project: Project) => Promise<void>
 }
 type Layer = { pass: number; notes: Note[] }
-type State = {
+export type LoopPattern = { layers: Layer[]; snap: boolean }
+type State = LoopPattern & {
   open: boolean
   running: boolean
   armed: boolean
+  autoStart: boolean
   metro: boolean
-  snap: boolean
   bars: number
-  layers: Layer[]
   canRestore: boolean
+  synced: boolean
 }
 
 export class DrumLoop {
@@ -27,11 +29,13 @@ export class DrumLoop {
     open: false,
     running: false,
     armed: false,
+    autoStart: drumPreferences().autoStart,
     metro: false,
     snap: true,
     bars: 1,
     layers: [],
     canRestore: false,
+    synced: false,
   }
   private listeners = new Set<() => void>()
   private bpm = drumPreferences().bpm
@@ -45,6 +49,7 @@ export class DrumLoop {
   private currentPass?: number
   private firstReplay = new Map<string, number>()
   private cleared?: Layer[]
+  private preview?: LoopPattern
   constructor(private audio: LoopAudio) {}
   snapshot = () => this.state
   subscribe = (listener: () => void) => {
@@ -70,19 +75,20 @@ export class DrumLoop {
     return this.clock !== undefined ? this.absolute(this.audio.time()) % this.length : 0
   }
   get recording() {
-    return this.state.open && this.state.armed
+    return this.state.open && this.state.armed && !this.preview && !this.state.synced
   }
   private get notes() {
-    return this.state.layers.flatMap((l) => l.notes)
+    return (this.preview ?? this.state).layers.flatMap((l) => l.notes)
   }
   get hasNotes() {
     return this.state.layers.length > 0
   }
   setTempo(bpm: number) {
+    if (this.state.synced) return
     if (this.bpm === bpm || !Number.isInteger(bpm) || bpm < 40 || bpm > 240) return
     const beat = this.absolute(this.audio.time())
     this.bpm = bpm
-    saveDrumPreferences({ ...drumPreferences(), bpm })
+    saveDrumPreferences({ ...drumPreferences(), bpm, autoStart: this.state.autoStart })
     if (this.clock !== undefined) {
       this.origin = this.audio.time() - beat * this.sec
       this.reschedule()
@@ -100,7 +106,26 @@ export class DrumLoop {
     if (this.state.open) {
       this.stop()
       this.update({ open: false })
-    } else this.update({ open: true, armed: !this.hasNotes, running: this.state.metro && !this.hasNotes })
+    } else {
+      this.update({ open: true, armed: !this.hasNotes })
+      this.startIfAuto()
+    }
+  }
+  setAutoStart(autoStart: boolean) {
+    if (this.state.synced || this.state.autoStart === autoStart) return
+    this.update({ autoStart })
+    saveDrumPreferences({ ...drumPreferences(), bpm: this.bpm, autoStart })
+    if (!this.recording) return
+    if (autoStart) this.startIfAuto()
+    else this.pauseEmpty()
+  }
+  private startIfAuto() {
+    if (this.state.autoStart && this.recording) this.start()
+  }
+  private pauseEmpty() {
+    if (this.hasNotes || !this.state.running) return
+    if (!this.state.metro) this.stopClock()
+    this.update({ running: false })
   }
   toggleSnap = () => {
     this.update({ snap: !this.state.snap })
@@ -110,15 +135,14 @@ export class DrumLoop {
     if (!this.state.metro && !this.audio.ready()) return
     const metro = !this.state.metro
     this.update({ metro })
-    if (metro && !this.state.running) {
-      if (this.recording) this.start()
-      else this.startClock(this.audio.time())
-    } else if (!metro && !this.state.running) this.stopClock()
+    if (metro && !this.state.running) this.startClock(this.audio.time())
+    else if (!metro && !this.state.running) this.stopClock()
   }
   listen = () => {
     this.take++
     this.currentPass = undefined
     if (this.state.armed) this.update({ armed: false })
+    this.pauseEmpty()
   }
   toggleArm = () => {
     if (!this.state.open) return
@@ -128,10 +152,13 @@ export class DrumLoop {
     }
     this.take++
     this.update({ armed: true })
-    if ((this.hasNotes || this.state.metro) && !this.state.running) this.start()
+    this.startIfAuto()
   }
   private start(at?: number) {
     if (this.state.running || !this.audio.ready()) return
+    // A standalone click can guide the player while waiting. The first hit
+    // starts its own bar, whereas automatic playback follows the running click.
+    if (at !== undefined && this.clock !== undefined) this.stopClock()
     this.update({ running: true })
     if (this.clock === undefined) this.startClock(at ?? this.audio.time())
   }
@@ -140,6 +167,22 @@ export class DrumLoop {
     this.next = 0
     this.tick()
     this.clock = window.setInterval(this.tick, 20)
+  }
+  syncTake(start: number) {
+    this.take++
+    this.currentPass = undefined
+    this.update({ synced: true })
+    if (this.clock === undefined) return
+    this.stopClock()
+    this.firstReplay.clear()
+    this.startClock(start)
+  }
+  cancelTake() {
+    if (!this.state.synced) return
+    this.update({ synced: false })
+    if (this.clock === undefined) return
+    this.stopClock()
+    this.startClock(this.audio.time())
   }
   private stopClock() {
     if (this.clock === undefined) return
@@ -159,17 +202,44 @@ export class DrumLoop {
     this.stopClock()
     this.currentPass = undefined
     this.firstReplay.clear()
-    if (this.state.running || this.state.armed || this.state.metro)
-      this.update({ running: false, armed: false, metro: false })
+    if (this.state.running || this.state.armed || this.state.metro || this.state.synced)
+      this.update({ running: false, armed: false, metro: false, synced: false })
   }
-  private reschedule() {
+  // Keep the recorded layers untouched while the editor auditions a draft or a single layer.
+  previewEdit(pattern: LoopPattern) {
+    if (!this.preview) {
+      this.take++
+      this.currentPass = undefined
+    }
+    this.preview = pattern
+    this.reschedule(true)
+  }
+  audition(note: Note) {
+    if (this.preview && !this.state.running && this.audio.ready()) this.audio.play(note, this.audio.time())
+  }
+  finishEdit(pattern?: LoopPattern) {
+    if (!this.preview) return
+    this.preview = undefined
+    if (pattern) {
+      const layers = pattern.layers.filter((layer) => layer.notes.length)
+      if (!layers.length) {
+        this.clear()
+        return
+      }
+      const ids = new Set(layers.flatMap((layer) => layer.notes.map((n) => n.id)))
+      for (const id of this.firstReplay.keys()) if (!ids.has(id)) this.firstReplay.delete(id)
+      this.update({ layers, snap: pattern.snap })
+    }
+    this.reschedule(true)
+  }
+  private reschedule(futureOnly = false) {
     if (this.clock === undefined) return
-    this.audio.silence()
+    this.audio.silence(futureOnly)
     this.next = this.absolute(this.audio.time())
     this.tick()
   }
   private startBeat(note: Note) {
-    return position(note, { bars: this.state.bars, quantize: this.state.snap ? 1 : 0 })
+    return position(note, { bars: this.state.bars, quantize: (this.preview ?? this.state).snap ? 1 : 0 })
   }
   // Newly played hits are monitored live. Only the next pass should echo them.
   capture(midi: number, velocity: number, when: number, style?: string) {
@@ -212,6 +282,7 @@ export class DrumLoop {
     if (this.cleared) {
       const layers = this.cleared
       this.cleared = undefined
+      this.pauseEmpty()
       this.update({ layers, canRestore: false, armed: false })
       return
     }
@@ -221,6 +292,7 @@ export class DrumLoop {
     if (!this.hasNotes) {
       this.stop()
       this.update({ armed: true })
+      this.startIfAuto()
     } else this.reschedule()
   }
   clear = () => {
@@ -228,6 +300,7 @@ export class DrumLoop {
     this.stop()
     this.cleared = this.state.layers
     this.update({ layers: [], armed: true, canRestore: true })
+    this.startIfAuto()
   }
   private tick = () => {
     if (!this.state.running && !this.state.metro) return
@@ -249,7 +322,7 @@ export class DrumLoop {
     this.next = to
   }
   active() {
-    if (!this.state.open || !this.state.running) return []
+    if (!this.state.open || !this.state.running || this.audio.time() < this.origin) return []
     const now = this.absolute(this.audio.time())
     return this.notes
       .filter((n) => {
@@ -261,7 +334,7 @@ export class DrumLoop {
   steps() {
     const bins = Array(this.length * 4).fill(0) as number[]
     for (const n of this.notes) {
-      const i = Math.round(this.startBeat(n) * 4) % bins.length
+      const i = stepOf(n, this.state.bars, (this.preview ?? this.state).snap)
       bins[i] = Math.max(bins[i], n.velocity)
     }
     return bins
@@ -273,7 +346,7 @@ export class DrumLoop {
       new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
     await this.audio.save({
       ...emptyProject(name),
-      notes: this.notes,
+      notes: this.state.layers.flatMap((layer) => layer.notes),
       bars: this.state.bars,
       bpm: this.bpm,
       quantize: this.state.snap ? 1 : 0,

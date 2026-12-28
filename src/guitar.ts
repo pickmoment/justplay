@@ -1,4 +1,5 @@
 import { chordName, restoreChords, type Chord } from './chords'
+import { naturalRows, pianoKey } from './piano'
 export { chordName, qualities, roots, type Chord } from './chords'
 
 export const tuning = [40, 45, 50, 55, 59, 64]
@@ -22,7 +23,20 @@ export function saveLeftHand(enabled: boolean) {
     /* Keep the current layout for this session. */
   }
 }
-export const leadKeys = ['12345678', 'QWERTYUI', 'ASDFGHJK', 'ZXCVBNM,']
+// Each hand covers four frets. Keep the letter rows aligned with the piano.
+export const leadKeys = ['12347890', ...naturalRows]
+const leadCharacters = leadKeys.join('')
+export const stringSwitch = '5'
+export const lastStringOffset = tuning.length - leadKeys.length
+export function moveStrings(offset: number, key: 'G' | 'H' | typeof stringSwitch) {
+  if (key === stringSwitch) return offset === 0 ? lastStringOffset : 0
+  return Math.max(0, Math.min(lastStringOffset, offset + (key === 'G' ? -1 : 1)))
+}
+export function leadIndex(code: string, stringOffset: number) {
+  const key = pianoKey(code)
+  const index = key.length === 1 ? leadCharacters.indexOf(key) : -1
+  return index < 0 ? -1 : index + stringOffset * 8
+}
 export const positions = [0, 5, 10]
 export const arpPatterns = ['핑거스타일', '올라가기', '내려가기', '왕복']
 export const arpDivisions = [2, 3, 4]
@@ -113,7 +127,23 @@ export const dynamics = [
   { name: '자연스럽게', depth: 1 },
   { name: '강조해서', depth: 1.3 },
 ]
+export const accentPresets = [
+  { name: '1·3박 강조', levels: [2, 0, 1, 0, 2, 0, 1, 0] },
+  { name: '2·4박 강조', levels: [1, 0, 2, 0, 1, 0, 2, 0] },
+  { name: '엇박 강조', levels: [1, 2, 1, 2, 1, 2, 1, 2] },
+  { name: '고르게', levels: [1, 1, 1, 1, 1, 1, 1, 1] },
+]
+export const accentNames = ['약', '중', '강']
+const accentStrength = [0.52, 0.76, 1]
+export function beatAccent(levels: number[] | undefined, beat: number, rhythmAccent?: number) {
+  // Group sixteenths in pairs, allowing a stroke up to an eighth of a beat early.
+  const slot = ((Math.floor(beat * 2 + 0.25) % 8) + 8) % 8
+  if (levels) return accentStrength[levels[slot]]
+  return rhythmAccent ?? [1, 0.7, 0.83, 0.7, 0.93, 0.7, 0.83, 0.7][slot]
+}
 export type GuitarSettings = {
+  autoStrum: boolean
+  beatAccents?: number[]
   pattern: number
   division: number
   bpm: number
@@ -121,6 +151,7 @@ export type GuitarSettings = {
   dynamics: number
 }
 export const defaultGuitarSettings: GuitarSettings = {
+  autoStrum: false,
   pattern: 0,
   division: 2,
   bpm: 96,
@@ -140,15 +171,23 @@ export function loadGuitarSettings(): GuitarSettings {
       Number.isInteger(stored.bpm) &&
       stored.bpm >= 40 &&
       stored.bpm <= 240
-    )
+    ) {
+      const { beatAccents, ...saved } = stored
+      const valid =
+        Array.isArray(beatAccents) &&
+        beatAccents.length === 8 &&
+        beatAccents.every((n) => Number.isInteger(n) && n >= 0 && n < accentNames.length)
       return {
-        ...stored,
+        ...saved,
+        ...(valid ? { beatAccents } : {}),
+        autoStrum: stored.autoStrum === true,
         dynamics:
           Number.isInteger(stored.dynamics) && dynamics[stored.dynamics]
             ? stored.dynamics
             : defaultGuitarSettings.dynamics,
         rhythm: Number.isInteger(stored.rhythm) && rhythms[stored.rhythm] ? stored.rhythm : 0,
       }
+    }
   } catch {
     /* Use defaults. */
   }
@@ -272,14 +311,15 @@ export function stroke(
   spread: number,
   step?: RhythmStep,
   dynamicsIndex = 1,
+  gesture = 0,
+  accent = step?.strength ?? 1,
 ) {
   let order = strings.map((_, i) => i).filter((i) => strings[i] >= 0)
   const touch = step?.touch ?? 'full'
-  const accent = step?.strength ?? 1
   const up = motion === 'up'
   const sweeping = up || motion === 'down'
   // A light return stroke only grazes the treble strings.
-  if (touch === 'brush') order = order.slice(accent < 0.55 ? -2 : -3)
+  if (touch === 'brush') order = order.slice((step?.strength ?? 1) < 0.55 ? -2 : -3)
   if (touch === 'chop') order = order.slice(-4)
   if (touch === 'mute') order = order.slice(-3)
   if (touch === 'bass' || touch === 'alternate') {
@@ -298,23 +338,30 @@ export function stroke(
   const interval = spread * (up ? 0.76 : 1) * (light ? 0.71 : 1) * (1.35 - 0.52 * attack)
   const gapMs = (step?.gap ?? Infinity) * 1000
   const gate = clipped ? Math.min(touch === 'mute' ? 76 : 132, gapMs * 0.54) : light ? gapMs * 0.8 : undefined
-  // Keep the beat on the audio clock. Only vary the pick's travel within the stroke.
-  const phase = (step?.index ?? 0) * 2.4
+  // The pick accelerates across the strings. Keep the first attack on the beat
+  // and use a repeatable variation so a rescheduled chord keeps its feel.
+  const phase = sweeping ? (gesture + (step?.index ?? 0)) * 2.4 : 0
+  const travel = interval * (1 + 0.085 * depth * Math.sin(phase))
   const delays = [0]
   for (let i = 1; i < order.length; i++) {
-    delays.push(delays[i - 1] + interval * (1.12 - 0.055 * i + 0.08 * Math.sin(phase + i)))
+    const distance = Math.abs(order[i] - order[i - 1])
+    const spacing = 1.18 - (0.36 * i) / (order.length - 1) + 0.075 * Math.sin(phase + i)
+    delays.push(delays[i - 1] + travel * distance * spacing)
   }
   const budget = Math.min(gapMs - 32, (gate ?? Infinity) * 0.55)
   const scale = order.length > 1 ? Math.min(1, budget / delays.at(-1)!) : 1
   return order.map((string, i) => {
     const delay = Math.round(delays[i] * scale)
     const progress = i / Math.max(1, order.length - 1)
-    const falloff = up && !light ? 0.18 + 0.38 * progress : 0.19 * progress
-    const pick = sweeping ? (1 - depth * falloff) * (0.97 + 0.03 * Math.cos(phase + i * 2)) : 1 - 0.048 * i
+    // Lean into the low-middle strings going down, release pressure toward the bass going up.
+    const falloff =
+      up && !light ? 0.15 + 0.46 * progress ** 1.5 : 0.22 * progress - 0.07 * Math.sin(Math.PI * progress)
+    const pressure = 0.96 + 0.045 * Math.cos(phase + i * 1.7) + 0.025 * Math.sin(phase * 0.7)
+    const pick = sweeping ? (1 - depth * falloff) * pressure : 1 - 0.048 * i
     return {
       string,
       delay,
-      velocity: attack * strength * pick,
+      velocity: Math.min(1, attack * strength * pick),
       duration: gate === undefined ? undefined : Math.max(30, gate - delay),
     }
   })

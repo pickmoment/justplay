@@ -22,6 +22,26 @@ Piano, acoustic guitar and electric bass samples are distributed under
 Creative Commons Attribution 3.0 Unported.
 https://creativecommons.org/licenses/by/3.0/
 
+Additional keyboard sounds (keys-<program>.mp3)
+  FluidR3 General MIDI SoundFont, Frank Wen and contributors
+  Rendered by Benjamin Gleitzman and MIDI.js Soundfonts contributors
+  https://github.com/gleitz/midi-js-soundfonts/tree/gh-pages/FluidR3_GM
+  Creative Commons Attribution 3.0 United States
+  https://creativecommons.org/licenses/by/3.0/us/
+  Programs 4, 5, 10, 16, 21, 40, 48, 65, 73, 89 and 108.
+  Selected pitches, trimmed attacks, filtered, level balanced, crossfaded
+  sustain loops and tails, packed into 3-second slots and encoded as mono MP3.
+  Programs 16, 21, 40, 48, 65, 73 and 89 use individually matched loop
+  boundaries at the original playback speed.
+
+Meditation keyboard sounds (keys-<program>.mp3)
+  Original JustPlay synthesis, programs 14, 114, 98, 77, 46 and 88.
+  Singing bowl, handpan, crystal bell, bamboo flute, harp and meditation pad.
+  Dry mono samples generated from oscillators, resonant modes and filtered
+  noise. No added reverb or delay. No third-party recordings used.
+  Programs 14, 114, 98 and 46 sustain the resonant modes after a single
+  attack using pitch-matched loops.
+
 Drums
   Virtuosity Drums, Versilian Studios, performed by Austin McMahon
   https://github.com/sfzinstruments/virtuosity_drums/tree/9f04cf9a734527edfbb0a4eee1f674e45bbf71bc

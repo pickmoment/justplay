@@ -275,6 +275,62 @@
 .chord-editor label {
   margin-block: 7px;
 }
+.beat-accents {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 3px;
+}
+.beat-accents button {
+  display: grid;
+  gap: 2px;
+  grid-template-rows: 16px 22px 17px;
+  justify-items: center;
+  padding: 6px 0;
+  border-radius: 7px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: #ffbf7b;
+}
+.beat-accents button:nth-child(even) {
+  color: #c0becb;
+}
+.beat-accents i {
+  align-self: end;
+  width: 58%;
+  border-radius: 3px;
+  background: currentColor;
+}
+.beat-accents b {
+  align-self: end;
+  color: #f2f2f6;
+  font-size: 12px;
+}
+.sheet.chord-editor input[role='switch'] {
+  appearance: none;
+  cursor: pointer;
+  margin: 0;
+  width: 46px;
+  height: 26px;
+  border-radius: 16px;
+  padding: 3px;
+  background: #40414b;
+}
+.chord-editor input[role='switch']::before {
+  content: '';
+  display: block;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #f5f5fa;
+}
+.sheet.chord-editor input[role='switch']:checked {
+  background: #ffb665;
+  border-color: #ffb665;
+}
+.chord-editor input[role='switch']:checked::before {
+  transform: translateX(20px);
+  background: #382212;
+}
 .chord-editor .buttons {
   position: sticky;
   bottom: 0;
@@ -334,6 +390,30 @@
 }
 .solo-row button.ins-lit::before {
   background: #804324;
+}
+@media (pointer: fine) {
+  @container (min-width: 636px) {
+    .solo-row,
+    .fret-labels {
+      grid-template-columns: 24px repeat(4, minmax(0, 1fr)) clamp(4px, 1.2cqw, 18px) repeat(4, minmax(0, 1fr));
+    }
+    .solo-row > :nth-child(6),
+    .fret-labels > :nth-child(6) {
+      grid-column: 7;
+    }
+    .solo-row:has(kbd) b,
+    .solo-row > :is(:nth-child(5), :nth-child(6)) kbd {
+      color: #ffc483;
+      border-color: #986438;
+    }
+    .solo-row button {
+      gap: clamp(2px, 0.6cqw, 7px);
+      font-size: clamp(12px, 1.65cqw, 15px);
+    }
+    .solo-row button span {
+      padding-inline: 2px;
+    }
+  }
 }
 .chord-slots {
   display: grid;
@@ -520,6 +600,7 @@
   .ins .guitar-tips .ins-desktop,
   .ins .guitar-tips > svg,
   .solo-row kbd,
+  .guitar-head .string-range,
   .guitar-head .ins-options button[aria-label] {
     display: none;
   }

@@ -14,13 +14,13 @@ export function useArpeggio(
   settings: GuitarSettings,
   strings: () => number[],
   muted: boolean,
-  strike: (string: number, midi: number, velocity: number, style?: string, off?: () => void) => void,
+  pluck: (string: number, midi: number, velocity: number, off: () => void) => void,
 ) {
   const run = useRef<Run | null>(null)
-  const live = useRef({ muted, strike })
+  const live = useRef({ muted, pluck })
   useLayoutEffect(() => {
-    live.current = { muted, strike }
-  }, [muted, strike])
+    live.current = { muted, pluck }
+  }, [muted, pluck])
   const step = useRef(0)
   const last = useRef(-Infinity)
   const [playing, setPlaying] = useState(false)
@@ -76,7 +76,7 @@ export function useArpeggio(
       const time = (group.start ?? props.audioTime()) + offset
       function commit() {
         current.pending = undefined
-        live.current.strike(string, midi, velocity, undefined, off)
+        live.current.pluck(string, midi, velocity, off)
         step.current = (i + 1) % pattern.length
         last.current = performance.now()
         count++
@@ -88,13 +88,17 @@ export function useArpeggio(
         return
       }
       current.pending = { time, off, commit }
-      current.timer = window.setTimeout(
-        () => {
-          commit()
-          queue()
-        },
-        Math.max(0, time - props.audioTime()) * 1000,
-      )
+      function sound() {
+        // Keep an early timer from replacing a ringing string before its audio frame.
+        const remaining = (time - props.audioTime()) * 1000
+        if (remaining > 0) {
+          current.timer = window.setTimeout(sound, Math.max(4, remaining))
+          return
+        }
+        commit()
+        queue()
+      }
+      sound()
     }
     function queue() {
       if (group.start === undefined) {

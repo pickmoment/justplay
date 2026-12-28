@@ -1,14 +1,22 @@
-import { Engine } from './audio'
+import { Engine, loadKeyboardBank } from './audio'
 import { DrumLoop } from './drumLoop'
+import { loadKeyboardSounds, saveKeyboardSounds, soundStyle, type KeyboardSounds } from './keyboardSounds'
+import { loadDrumVolumes, saveDrumVolumes, type DrumVolumes } from './drums'
+import { LiveTake, maxTakeBars } from './liveTake'
+import { loadGuitarSettings } from './guitar'
+import { playback, type Lesson } from './pianoLesson'
 import { type Project, type Note, type Track, type StrikeTiming, position, audible } from './types'
 import { clamp, uid, demoProject, emptyProject } from './project'
 import { saveProject, saveCurrent, getCurrent, getProject } from './files'
 
 type State = {
+  keyboard: KeyboardSounds
   inStudio: boolean
   project: Project
   playing: boolean
   recording: boolean
+  take?: LiveTake
+  review?: { project: Project; saved: Promise<boolean> }
   loop: boolean
   metro: boolean
   volume: number
@@ -17,7 +25,14 @@ type State = {
   save: 'saved' | 'pending' | 'error'
   practice: Track | null
 }
-type Pending = { release: () => void; note?: Note; when: number; check?: number; cancelLoop?: () => void }
+type Pending = {
+  release: () => void
+  note?: Note
+  when: number
+  check?: number
+  cancelLoop?: () => void
+  endLive?: (time: number) => void
+}
 export class Studio {
   private readonly live = emptyProject()
   private loaded = false
@@ -32,6 +47,8 @@ export class Studio {
   private offset = 0
   private next = 0
   private clock = 0
+  private takeClock = 0
+  private stopExample?: () => void
   private timer = 0
   private lastSaved = Promise.resolve()
   private firstInTake = true
@@ -43,6 +60,7 @@ export class Studio {
   }
   constructor() {
     this.s = {
+      keyboard: loadKeyboardSounds(),
       inStudio: false,
       project: this.live,
       playing: false,
@@ -58,12 +76,24 @@ export class Studio {
   }
   snapshot = () => this.s
   audioTime = () => this.ctx?.currentTime ?? 0
+  readonly drumMix = {
+    levels: loadDrumVolumes(),
+    set: (levels: DrumVolumes) => {
+      this.drumMix.levels = levels
+      this.engine?.setDrumVolumes(levels)
+      saveDrumVolumes(levels)
+    },
+    preview: (midi: number) => {
+      // Audition directly so a mixer check never enters an armed loop or take.
+      if (this.ready()) this.engine!.play('drums', midi, 0.8, this.audioTime())
+    },
+  }
   readonly drumLoop = new DrumLoop({
     ready: () => this.ready(),
     time: this.audioTime,
     play: (n, at) => this.engine!.play('drums', n.midi, n.velocity, at, undefined, n.style, true),
     click: (at, accent) => this.engine!.click(at, accent, true),
-    silence: () => this.engine?.stopLoop(),
+    silence: (futureOnly) => this.engine?.stopLoop(futureOnly),
     save: async (project) => {
       try {
         await saveProject(project)
@@ -91,7 +121,7 @@ export class Studio {
     return this.s.inStudio ? this.p.mixer : this.live.mixer
   }
   async enterStudio() {
-    if (this.s.inStudio) return
+    if (this.s.inStudio || this.s.take || this.s.review) return
     this.drumLoop.stop()
     if (!this.loaded) {
       const id = getCurrent()
@@ -124,11 +154,17 @@ export class Studio {
   get beat() {
     return this.absolute % this.length
   }
+  backingBeat = () => {
+    if (this.s.take) return this.s.take.beat(this.audioTime())
+    if (this.s.playing) return this.beat
+    const { running, metro } = this.drumLoop.snapshot()
+    return running || metro ? this.drumLoop.beat : undefined
+  }
   private ready() {
     try {
       if (!this.ctx) {
         this.ctx = new AudioContext({ latencyHint: 'interactive' })
-        this.engine = new Engine(this.ctx)
+        this.engine = new Engine(this.ctx, this.drumMix.levels)
         this.engine.setMaster(this.s.volume)
         this.engine.setMixer(this.mixer)
         this.engine.load().catch(() => this.notify('일부 음원을 불러오지 못해 대체 음색으로 연주합니다.'))
@@ -143,6 +179,108 @@ export class Studio {
   }
   warm = () => {
     this.ready()
+  }
+  pianoInput?: (midi: number) => void
+  setKeyboard = (keyboard: KeyboardSounds) => {
+    this.releaseAll()
+    saveKeyboardSounds(keyboard)
+    this.update({ keyboard })
+  }
+  previewKeyboard(program: number, failed: () => void) {
+    if (!this.ready()) return () => {}
+    let cancelled = false
+    const releases: (() => void)[] = []
+    // Audition outside perform() so a preview never enters a take or advances a lesson.
+    void loadKeyboardBank(program)
+      .then(() => {
+        if (cancelled) return
+        const start = this.audioTime()
+        for (const [i, midi] of [60, 64, 67].entries()) {
+          const off = this.engine!.play('piano', midi, 0.72, start + 0.16 * i, 0.55, soundStyle(program))
+          // Let the chord ring normally unless the user dismisses or replaces the preview.
+          releases.push(() => off(undefined, 'cancel'))
+        }
+      })
+      .catch(() => {
+        if (!cancelled) failed()
+      })
+    return () => {
+      cancelled = true
+      releases.forEach((off) => off())
+    }
+  }
+  startTake(track: Track) {
+    if (this.s.inStudio || this.s.take || this.s.review || !this.ready()) return
+    this.stopExample?.()
+    this.releaseAll()
+    const { running, metro } = this.drumLoop.snapshot()
+    const bpm = track === 'guitar' && !running && !metro ? loadGuitarSettings().bpm : this.drumLoop.tempo
+    const take = new LiveTake(bpm, this.audioTime() + 0.06, (at, accent) => this.engine!.click(at, accent))
+    this.drumLoop.syncTake(take.start)
+    this.update({ take })
+    this.takeClock = window.setInterval(() => {
+      if (take.beat(this.audioTime()) >= maxTakeBars * 4) this.finishTake()
+    }, 30)
+  }
+  finishTake = () => {
+    const take = this.s.take
+    if (!take) return
+    window.clearInterval(this.takeClock)
+    const now = this.audioTime()
+    this.releaseAll()
+    this.engine?.stop()
+    const project = take.project(now)
+    if (!project) {
+      this.drumLoop.cancelTake()
+      this.update({ take: undefined })
+      this.notify(now < take.start ? '녹음 준비를 취소했습니다.' : '녹음된 음이 없습니다.')
+      return
+    }
+    this.drumLoop.stop()
+    // Write a new library entry without replacing the open room or its undo history.
+    const saved = saveProject(project).then(
+      () => true,
+      () => false,
+    )
+    this.update({ take: undefined, review: { project, saved } })
+  }
+  closeReview = () => {
+    this.stopExample?.()
+    this.releaseAll()
+    this.update({ review: undefined })
+  }
+  listenOnce(song: Lesson, show: (notes: number[] | null) => void) {
+    if (this.s.inStudio || this.s.take || !this.ready()) return
+    this.stopExample?.()
+    this.drumLoop.stop()
+    this.releaseAll()
+    const engine = this.engine!
+    const start = this.audioTime() + 0.04
+    const frame = playback(song, (n) => {
+      engine.play(n.track, n.midi, n.velocity, Math.max(start + n.start, this.audioTime()), n.duration, n.style)
+    })
+    let previous = ''
+    const timer = window.setInterval(() => {
+      const active = frame(this.audioTime() - start)
+      if (!active) {
+        window.clearInterval(timer)
+        this.stopExample = undefined
+        show(null)
+      } else if (active.join() !== previous) {
+        previous = active.join()
+        show(active)
+      }
+    }, 20)
+    show([])
+    const stop = () => {
+      if (this.stopExample !== stop) return
+      this.stopExample = undefined
+      window.clearInterval(timer)
+      engine.stop()
+      show(null)
+    }
+    this.stopExample = stop
+    return stop
   }
   flush = () => {
     window.clearTimeout(this.timer)
@@ -292,6 +430,8 @@ export class Studio {
     this.clock = window.setInterval(this.tick, 22)
   }
   pause = () => {
+    this.finishTake()
+    this.stopExample?.()
     this.drumLoop.stop()
     this.endTake()
     this.offset = this.beat
@@ -326,6 +466,7 @@ export class Studio {
     if (!this.pending.delete(h)) return
     clearTimeout(h.check)
     h.cancelLoop?.()
+    h.endLive?.(this.audioTime())
     h.release()
     if (h.note && this.ctx) {
       if (this.ctx.currentTime < h.when) {
@@ -347,6 +488,7 @@ export class Studio {
   }
   perform = (track: Track, midi: number, velocity: number, style?: string, timing?: StrikeTiming) => {
     if (!this.ready()) return () => {}
+    if (!this.s.inStudio && track === 'piano') this.pianoInput?.(midi)
     if (!audible(this.mixer, track))
       this.notify('이 트랙의 소리가 꺼져 있습니다. 음소거 또는 솔로를 확인하세요.')
     if (this.s.recording && !this.s.playing) this.play()
@@ -355,7 +497,9 @@ export class Studio {
     const when = timing ? (timing.group.start ??= now) + timing.offset : now
     const h: Pending = { release: this.engine!.play(track, midi, velocity, when, undefined, style), when }
     this.pending.add(h)
-    if (track === 'drums' && !this.s.inStudio) h.cancelLoop = this.drumLoop.capture(midi, velocity, when, style)
+    if (this.s.take) h.endLive = this.s.take.capture(track, midi, velocity, when, style)
+    else if (track === 'drums' && !this.s.inStudio)
+      h.cancelLoop = this.drumLoop.capture(midi, velocity, when, style)
     if (this.s.practice === track && this.s.playing) {
       const check = () => this.checkHit(track, midi, (when - this.ctx!.currentTime) / this.sec)
       if (when > now) h.check = window.setTimeout(check, (when - now) * 1000)

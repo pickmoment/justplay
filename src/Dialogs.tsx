@@ -17,8 +17,10 @@ import { readFile, exportFile, listProjects, deleteProject } from './files'
 import { type Track, type Note, type Project, tracks, audible } from './types'
 import { nameOf, labels, colors, clamp, resizeProject, emptyProject, demoProject, uid } from './project'
 import type { Studio } from './studio'
-import { drumNames as names } from './drums'
+import { drumGain, drumNames as names } from './drums'
 import { Slider } from './Timeline'
+import { NoteSound } from './SoundPicker'
+import { soundStyle } from './keyboardSounds'
 
 const titles = {
   library: '내 프로젝트',
@@ -150,11 +152,17 @@ function Export({ studio, close }: Props) {
     try {
       if (
         format !== 'json' &&
-        (!p.notes.some((n) => audible(p.mixer, n.track) && p.mixer[n.track].volume && n.velocity) ||
+        (!p.notes.some(
+          (n) =>
+            audible(p.mixer, n.track) &&
+            p.mixer[n.track].volume &&
+            n.velocity &&
+            (format !== 'wav' || n.track !== 'drums' || drumGain(studio.drumMix.levels, n.midi)),
+        ) ||
           (format === 'wav' && !volume))
       )
         throw new Error('소리가 나는 트랙이 없습니다. 녹음과 볼륨을 확인하세요.')
-      const data = await exportFile(p, format, volume)
+      const data = await exportFile(p, format, volume, studio.drumMix.levels)
       const link = document.createElement('a')
       link.href = URL.createObjectURL(data)
       link.download = p.name + '.' + format
@@ -198,8 +206,12 @@ function Export({ studio, close }: Props) {
 }
 function Editor({ studio, note, close }: Props) {
   const { project: p } = studio.snapshot()
-  const [n, set] = useState(note!)
-  const exists = p.notes.some((k) => k.id === n.id)
+  const exists = p.notes.some((k) => k.id === note!.id)
+  const [n, set] = useState(() =>
+    !exists && note!.track === 'piano'
+      ? { ...note!, style: soundStyle(studio.snapshot().keyboard.main) }
+      : note!,
+  )
   const change = (patch: Partial<Note>) => set({ ...n, ...patch })
   const save = () => {
     studio.change({ ...p, notes: exists ? p.notes.map((k) => (k.id === n.id ? n : k)) : [...p.notes, n] })
@@ -227,6 +239,12 @@ function Editor({ studio, note, close }: Props) {
           미리 듣기
         </button>
       </div>
+      {n.track === 'piano' && (
+        <label>
+          음색
+          <NoteSound style={n.style} change={(style) => change({ style })} />
+        </label>
+      )}
       <label>
         음높이
         <select value={n.midi} onChange={(e) => change({ midi: +e.target.value })}>
@@ -485,6 +503,17 @@ export function Dialog(props: Props) {
             </p>
             {!studio.snapshot().inStudio && (
               <>
+                <h3>연주 화면에서 녹음하기</h3>
+                <p>
+                  상단 녹음을 누르고 네 박을 센 뒤 시작 표시부터 연주하세요. 클릭과 기존 드럼 반주는 녹음에
+                  들어가지 않습니다. 같은 버튼을 다시 누르거나 64마디가 끝나면 내 프로젝트에 새 곡으로 저장되고
+                  MIDI 편집창이 열립니다.
+                </p>
+                <p>
+                  음 막대를 좌우로 끌어 옮기고 양 끝의 흰 손잡이로 길이를 바꾸세요. 위치 화살표와 길이
+                  버튼으로도 조절할 수 있습니다. 간격을 자유로 바꾸면 눈금 사이로 옮길 수 있어요. 들어본 뒤 저장
+                  후 닫기를 누르거나 MIDI 파일로 내려받을 수 있습니다.
+                </p>
                 <h3>메트로놈</h3>
                 <p>
                   상단 볼륨 옆 메트로놈을 켜면 네 박자 중 첫 박을 높게 들려줍니다. 드럼은 T로도 켜고 끌 수
@@ -495,6 +524,30 @@ export function Dialog(props: Props) {
             )}
             {props.track === 'piano' && (
               <>
+                <h3>건반 음색</h3>
+                <p>
+                  연주 방식 왼쪽에서 음색을 눌러 미리 듣고 적용하세요. 왼손 음색은 3단 연주의 왼손과 코드 반주에
+                  적용됩니다. 양손 같은 음색으로 다시 합칠 수 있습니다.
+                </p>
+                <p>
+                  명상 음색은 건반을 누르고 있는 동안 울림이 이어지고, 손을 떼면 서서히 잦아듭니다. 기본 음색을
+                  핸드팬으로, 왼손 음색을 명상 패드로 골라 보세요.
+                </p>
+                {!studio.snapshot().inStudio && (
+                  <>
+                    <h3>따라 치기</h3>
+                    <p>
+                      암기 모드를 켜면 힌트가 사라집니다. 틀린 건반은 빨간색, 눌러야 할 건반은 연두색으로
+                      표시됩니다. 맞게 치면 힌트가 다시 사라집니다.
+                    </p>
+                    <p>
+                      연두색 건반을 누르세요. 하늘색 원이 다음 음을 알려 줍니다. 연두색 건반에 원이 있으면 같은
+                      건반을 한 번 더 누르세요. 화음은 한 음씩 눌러도 됩니다. 듣기는 곡 전체를 한 번 재생합니다.
+                      중간에 멈춰도 연습하던 곳에서 이어갈 수 있어요. 곡 이름을 누르면 다른 곡을 고를 수
+                      있습니다.
+                    </p>
+                  </>
+                )}
                 <h3>코드 + 멜로디</h3>
                 <p>
                   G로 코드 유지를 켜고 박자에 맞춰 숫자 2나 다음 버튼을 눌러 보세요. 기본 진행은 C → G → Am →
@@ -556,41 +609,61 @@ export function Dialog(props: Props) {
                   음입니다. 숫자 1~6은 한 줄씩 울립니다. 원터치에서는 코드를 고르는 즉시 소리가 납니다.
                 </p>
                 <p>
-                  다운·업 키나 화면 버튼을 짧게 누르면 한 번 치고, 누르고 있으면 박자에 맞춰 반복합니다. 7th 옆
-                  연주 설정에서 8비트, 포크, 셔플, 한 방향, 레게, 16비트 펑크, 컨트리 중 리듬을 고르세요. ×는
+                  기본은 다운·업 키나 화면 패드를 누를 때마다 한 번씩 연주합니다. 7th 옆 연주 설정에서 자동
+                  스트로크를 켜고 리듬을 선택한 뒤 적용하세요. 키나 패드를 누르고 있는 동안 반복합니다. ×는
                   뮤트, ♩는 베이스음입니다.
                 </p>
                 <p>
-                  스트로크 강약은 세 단계로 조절합니다. 반복 중 Shift를 눌러 강조하거나 다운·업 패드를 누른 채
-                  위로 밀어 강하게, 아래로 밀어 부드럽게 연주하세요.
+                  연주 설정의 박자별 강약에서 1·3박, 2·4박, 엇박 강조 등을 고르세요. 숫자와 & 칸을 누르면 반
+                  박씩 약·중·강을 바꿀 수 있습니다. 반복 중에도 Shift를 누르거나 패드를 위로 밀면 강해집니다.
                 </p>
                 <p>
                   L이나 아르페지오 버튼을 짧게 누르면 한 음씩 연주하고, 길게 누르면 반복합니다. 도중에 코드를
-                  바꿔도 박자가 이어집니다. 연주 설정에서 패턴과 음 간격을 고르세요.
+                  바꿔도 울리던 줄의 여운과 박자가 이어집니다. 연주 설정에서 패턴과 음 간격을 고르세요.
                 </p>
                 <p>
                   손가락으로 줄을 빠르게 쓸수록 소리가 커집니다. 컷이나 Space로 울림을 끊고, 누른 채 짧게
                   연주하세요. 7th 옆 설정에서 코드를 바꾸고 카포로 음높이를 옮길 수 있습니다.
                 </p>
                 <p>
-                  지판에서 같은 줄의 두 프렛을 겹쳐 누르거나 옆으로 밀면 음이 이어집니다. 대괄호 키로 프렛을
-                  옮기고, 9로 키보드가 담당하는 줄을 바꿉니다.
+                  지판에서는 피아노처럼 F와 J에 검지를 두고 한 손으로 네 프렛씩 연주하세요. 왼손은
+                  <kbd>1234</kbd> <kbd>QWER</kbd> <kbd>ASDF</kbd> <kbd>ZXCV</kbd>, 오른손은
+                  <kbd>7890</kbd> <kbd>UIOP</kbd> <kbd>JKL;</kbd> <kbd>NM,.</kbd> 키를 씁니다.
+                </p>
+                <p>
+                  G는 1번 줄 쪽으로, H는 6번 줄 쪽으로 한 줄씩 옮깁니다. 5로 1~4번 줄과 3~6번 줄을 바로
+                  전환합니다. T·Y 또는 대괄호 키로 프렛을 옮기고 B로 개방현 위치에 돌아갑니다. 같은 줄의 두
+                  프렛을 겹쳐 누르거나 옆으로 밀면 음이 이어집니다.
                 </p>
               </>
             )}
             {props.track === 'drums' && (
               <>
                 <h3>양손으로 드럼 연주하기</h3>
+                <p>
+                  믹서에서 킥, 스네어 등 소리별 볼륨을 0~150%로 조절하세요. 이름을 누르면 녹음에 남지 않는 미리
+                  듣기가 되고, 수치를 누르면 해당 소리가 100%로 돌아갑니다.
+                </p>
                 {!studio.snapshot().inStudio && (
                   <>
                     <p>
-                      루프를 켜고 1·2·4마디 중 길이를 고르세요. 첫 타격부터 반복이 시작됩니다. 메트로놈을 먼저
-                      켜면 클릭에 맞춰 시작할 수 있어요.
+                      루프를 켜고 1·2·4마디 중 길이를 고르세요. 첫 타격을 선택하면 처음 친 음이 1박이 됩니다.
+                      자동 시작은 쌓기를 켜는 즉시 진행되어 첫 박을 쉬어도 됩니다. 재생 중에는 현재 박자에
+                      그대로 쌓입니다.
                     </p>
                     <p>
                       첫 바퀴에 V를 길게 눌러 하이햇을 채우고 다음 바퀴마다 킥과 스네어를 더해 보세요. B로
                       쌓기를 끄면 새 타격이 담기지 않습니다. P는 재생과 정지, Z는 마지막 한 겹 또는 비우기
                       취소입니다.
+                    </p>
+                    <p>
+                      루프의 편집을 누르면 마디와 겹을 골라 타격을 고칠 수 있어요. 빈칸을 눌러 추가하거나 색이
+                      있는 칸을 눌러 위치와 강약을 바꾸세요. 박자 보정을 끄면 타이밍도 미세하게 조절할 수
+                      있어요.
+                    </p>
+                    <p>
+                      편집표에서 방향키로 이동하고 Enter나 Space로 입력하세요. 겹친 칸에서는 같은 키로 타격을
+                      골라 Delete나 Backspace로 한 타씩 지울 수 있습니다.
                     </p>
                     <p>
                       다른 악기를 선택하면 드럼이 반주로 이어집니다. 새로고침 전에 루프의 저장 버튼을 누르면

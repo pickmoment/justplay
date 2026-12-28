@@ -1,4 +1,5 @@
 import type { DrumLoop } from './drumLoop'
+import type { Studio } from './studio'
 export const tracks = ['piano', 'guitar', 'bass', 'drums'] as const
 export type Track = (typeof tracks)[number]
 export type Note = {
@@ -23,8 +24,11 @@ export type Project = {
 }
 export type StrikeTiming = { group: { start?: number }; offset: number }
 export type PerformProps = {
+  pianoStudio?: Studio
   drumLoop?: DrumLoop
+  drumMix?: Studio['drumMix']
   backingBpm?: number
+  backingBeat?: () => number | undefined
   free: boolean
   bpm: number
   audioTime: () => number

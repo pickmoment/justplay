@@ -13,6 +13,111 @@
   gap: 16px;
   margin-bottom: var(--range-space);
 }
+.ins .piano-head .sound-open {
+  color: #d7c5ff;
+  background: #30293d;
+  gap: 4px;
+  padding-inline: 10px;
+}
+.sound-open b {
+  display: none;
+  font-weight: 600;
+}
+.sound-picker {
+  width: min(555px, 95vw);
+}
+.sound-picker .sheet-head {
+  margin-bottom: 14px;
+}
+.sound-picker .sheet h3 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #d7c5ff;
+  font-size: 13px;
+  margin: 14px 0 8px;
+}
+.sound-picker .sheet h3::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: #40414a;
+}
+.sound-picker .sound-hands,
+.sound-picker .sound-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+.sound-picker .sound-list {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.sound-picker :is(.sound-list, .sound-hands) button {
+  height: 46px;
+  font-size: 14px;
+  font-weight: 580;
+  border-radius: 9px;
+}
+.sound-picker .sound-hands button {
+  height: 62px;
+  flex-direction: column;
+  gap: 3px;
+  color: #b6b7c1;
+  font-size: 12px;
+}
+.sound-hands strong {
+  font-size: 15px;
+  color: #f3f0fa;
+}
+.sound-picker .sheet button[aria-pressed='true'] {
+  border-color: #9774eb;
+  color: #d8c8ff;
+  background: #392e50;
+}
+.sound-picker .sheet p {
+  font-size: 13px;
+  margin: 12px 0;
+}
+.sound-picker .buttons {
+  background: #202128;
+  position: sticky;
+  bottom: 0;
+  padding: 8px 0;
+  margin: 8px 0 0;
+}
+@media (max-width: 514px) {
+  .sound-picker .sound-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .sound-picker .sound-list button {
+    height: 40px;
+    font-size: 13px;
+  }
+  .sound-picker .sheet {
+    padding: 12px;
+  }
+}
+@container (max-width: 990px) {
+  .sound-open span {
+    display: none;
+  }
+  .sound-open b {
+    display: inline;
+  }
+  .ins .piano-head .layout-switch button {
+    padding-inline: 7px;
+  }
+}
+@container (max-width: 880px) {
+  .ins .piano-head .layout-switch svg {
+    display: none;
+  }
+}
+@container (max-width: 375px) {
+  .duo-switch span span {
+    display: none;
+  }
+}
 .ins .octave-panel .ins-scale {
   height: 100%;
   font-size: 13px;
@@ -332,10 +437,10 @@
     border-radius: 7px;
   }
   .ins .melody-line .scale-pad kbd {
-    font-size: 15px;
+    font-size: 11px;
   }
   .ins .melody-line .scale-pad span {
-    font-size: 11px;
+    font-size: 15px;
   }
   .ins .duo-heading strong,
   .ins .duo-melody .black-row strong {
@@ -401,7 +506,7 @@
   }
   .ins .piano-duo .melody-line button.scale-pad span,
   .ins .chord-split .black-row button.scale-pad span {
-    font-size: 10px;
+    font-size: 12px;
   }
 }
 @media (pointer: coarse) {
@@ -680,20 +785,21 @@ span.octave-tip {
 }
 .ins .scale-pad kbd {
   font:
-    680 17px/1 'Pretendard Variable',
+    550 13px/1 'Pretendard Variable',
     system-ui,
     sans-serif;
   background: transparent;
   color: inherit;
+  opacity: 0.7;
   border: 0;
   height: auto;
   min-width: 0;
   padding: 0;
 }
 .ins .scale-pad span {
-  font-size: 13px;
-  font-weight: 570;
-  opacity: 0.7;
+  font-size: 17px;
+  font-weight: 720;
+  line-height: 1.1;
   font-variant-numeric: tabular-nums;
 }
 .free-view .ins button.scale-pad {
@@ -715,10 +821,10 @@ span.octave-tip {
     0 3px 4px #0008;
 }
 .free-view .ins .scale-pad kbd {
-  font-size: clamp(19px, 2.45svh, 25px);
+  font-size: 14px;
 }
 .free-view .ins .scale-pad span {
-  font-size: 14px;
+  font-size: clamp(19px, 2.45svh, 25px);
 }
 .ins .black-row button.scale-pad {
   flex-direction: row;
@@ -731,9 +837,6 @@ span.octave-tip {
     inset 0 -3px #0e0e13,
     0 2px 3px #0006;
   padding-bottom: 3px;
-}
-.ins .black-row .scale-pad span {
-  opacity: 0.85;
 }
 .ins .piano-rows button.scale-pad.ins-lit {
   background: linear-gradient(#d8c9ff, var(--accent));
@@ -786,13 +889,15 @@ span.octave-tip {
     flex-direction: column;
     font-size: 10px;
   }
-  .ins .black-row button.scale-pad kbd,
+  .ins .black-row button.scale-pad kbd {
+    font-size: 11px;
+  }
   .ins .black-row .hand-sharp kbd {
     font-size: 13px;
     height: auto;
   }
   .ins .black-row .scale-pad span {
-    font-size: 11px;
+    font-size: 14px;
   }
   .ins .piano-head {
     justify-content: space-between;
@@ -822,10 +927,10 @@ span.octave-tip {
     border-radius: 7px;
   }
   .ins .piano-line .scale-pad kbd {
-    font-size: 15px;
+    font-size: 11px;
   }
   .ins .piano-line .scale-pad span {
-    font-size: 11px;
+    font-size: 15px;
   }
 }
 @container (max-width:480px) {
@@ -886,7 +991,7 @@ span.octave-tip {
     gap: 3px;
   }
   .ins .piano-line .scale-pad span {
-    font-size: 10px;
+    font-size: 13px;
   }
 }
 @media (pointer: coarse) {
@@ -894,13 +999,14 @@ span.octave-tip {
   .ins .piano-line .scale-pad kbd {
     display: none;
   }
-  .ins .black-row button.scale-pad span,
+  .ins .black-row button.scale-pad span {
+    font-size: clamp(12px, 4cqw, 19px);
+  }
   .ins .black-row button.hand-sharp span {
     font-size: clamp(11px, 3.5cqw, 18px);
   }
   .ins .piano-line button.scale-pad span {
-    font-size: clamp(12px, 3.6cqw, 20px);
-    opacity: 1;
+    font-size: clamp(13px, 4.2cqw, 21px);
   }
 }
 @media (max-width: 760px) {
@@ -933,6 +1039,9 @@ span.octave-tip {
     gap: 4px;
   }
   .free-view .ins .black-row button.scale-pad kbd {
+    font-size: 11px;
+  }
+  .free-view .ins .black-row button.scale-pad span {
     font-size: 14px;
   }
   .ins .middle-keys button {
@@ -977,10 +1086,10 @@ span.octave-tip {
     padding-bottom: 3px;
   }
   .free-view .ins .piano-line .scale-pad kbd {
-    font-size: 14px;
+    font-size: 11px;
   }
   .free-view .ins .piano-line .scale-pad span {
-    font-size: 11px;
+    font-size: 15px;
   }
 }
 @container (max-width: 550px) {

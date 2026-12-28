@@ -1,5 +1,6 @@
 import { uid } from './project'
 import { audible, position, tracks, type Note, type Project, type Track } from './types'
+import { keyboardSound, soundProgram, soundStyle } from './keyboardSounds'
 
 const encoder = new TextEncoder()
 const decoder = new TextDecoder()
@@ -49,27 +50,46 @@ function midiTrack(events: Event[], endTick: number): Uint8Array<ArrayBuffer> {
   return chunk('MTrk', bytes)
 }
 
-export function writeMidi(project: Project): Blob {
-  const endTick = project.bars * 4 * ticksPerBeat
+export function writeMidi(project: Project & { meter?: { beats: number; measures: number } }): Blob {
+  const { beats, measures } = project.meter ?? { beats: 4, measures: project.bars }
+  const endTick = measures * beats * ticksPerBeat
   const conductor = midiTrack(
     [
       { tick: 0, priority: 0, bytes: meta(3, encoder.encode(project.name)) },
       { tick: 0, priority: 0, bytes: meta(81, integer(Math.round(60_000_000 / project.bpm), 3)) },
-      { tick: 0, priority: 0, bytes: meta(88, [4, 2, 24, 8]) },
+      { tick: 0, priority: 0, bytes: meta(88, [beats, 2, 24, 8]) },
     ],
     endTick,
   )
+  // Give every simultaneous keyboard sound its own channel, reserving 1, 2 and 9
+  // for guitar, bass and percussion. A program change must not retune a held chord.
+  const pianoChannels = [0, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15]
+  const programs = [
+    ...new Set(project.notes.filter((n) => n.track === 'piano').map((n) => soundProgram(n.style))),
+  ]
   const parts = tracks
     .filter((track) => audible(project.mixer, track))
-    .map((track) => {
-      const midiChannel = channel[track]
+    .flatMap((track) => {
+      const voices = track === 'piano' && programs.length ? programs : [program[track]]
+      return voices.map((voice, i) => ({
+        track,
+        voice,
+        midiChannel: track === 'piano' ? pianoChannels[i % pianoChannels.length] : channel[track],
+        port: Math.floor(i / pianoChannels.length),
+      }))
+    })
+    .map(({ track, voice, midiChannel, port }) => {
+      const name = track === 'piano' && voice ? keyboardSound(voice).name : trackNames[track]
       const events: Event[] = [
-        { tick: 0, priority: 0, bytes: meta(3, encoder.encode(trackNames[track])) },
+        { tick: 0, priority: 0, bytes: meta(3, encoder.encode(name)) },
+        // Use a separate MIDI port when all available keyboard channels are occupied.
+        ...(port ? [{ tick: 0, priority: 0, bytes: meta(0x21, [port]) }] : []),
         { tick: 0, priority: 0, bytes: [0xb0 | midiChannel, 7, Math.round(127 * project.mixer[track].volume)] },
       ]
-      if (track !== 'drums') events.push({ tick: 0, priority: 0, bytes: [0xc0 | midiChannel, program[track]] })
+      if (track !== 'drums') events.push({ tick: 0, priority: 0, bytes: [0xc0 | midiChannel, voice] })
       for (const note of project.notes) {
         if (note.track !== track || note.velocity <= 0) continue
+        if (track === 'piano' && soundProgram(note.style) !== voice) continue
         const tick = Math.min(endTick - 1, Math.round(position(note, project) * ticksPerBeat))
         const offTick = Math.min(endTick, tick + Math.max(1, Math.round(note.duration * ticksPerBeat)))
         events.push({
@@ -137,10 +157,11 @@ type TrackData = {
   tempos: { tick: number; bpm: number }[]
   notes: RawNote[]
   volumes: (number | undefined)[]
+  pedals: { tick: number; channel: number; down: boolean }[]
 }
 
 function parseTrack(reader: Reader): TrackData {
-  const result: TrackData = { name: '', endTick: 0, tempos: [], notes: [], volumes: [] }
+  const result: TrackData = { name: '', endTick: 0, tempos: [], notes: [], volumes: [], pedals: [] }
   const programs = new Uint8Array(16)
   const pending = new Map<number, { notes: PendingNote[]; index: number }>()
   let tick = 0
@@ -175,6 +196,7 @@ function parseTrack(reader: Reader): TrackData {
     const value = command === 192 || command === 208 ? 0 : reader.dataByte()
     if (command === 192) programs[midiChannel] = data
     if (command === 176 && data === 7) result.volumes[midiChannel] ??= value / 127
+    if (command === 176 && data === 64) result.pedals.push({ tick, channel: midiChannel, down: value >= 64 })
     const key = midiChannel * 128 + data
     if (command === 144 && value > 0) {
       const queue = pending.get(key) ?? { notes: [], index: 0 }
@@ -215,13 +237,7 @@ function projectTrack(note: RawNote, name: string): Track {
   return 'piano'
 }
 
-export function readMidi(bytes: ArrayBuffer): {
-  name?: string
-  bpm: number
-  bars: number
-  notes: Note[]
-  volumes: Partial<Record<Track, number>>
-} {
+function parseMidi(bytes: ArrayBuffer) {
   const reader = new Reader(new Uint8Array(bytes))
   if (decoder.decode(reader.take(4)) !== 'MThd') throw invalidMidi()
   const header = new Reader(reader.take(reader.int(4)))
@@ -238,7 +254,19 @@ export function readMidi(bytes: ArrayBuffer): {
     const data = reader.take(reader.int(4))
     if (label === 'MTrk') parts.push(parseTrack(new Reader(data)))
   }
-  const tempo = parts.flatMap((part) => part.tempos).sort((a, b) => a.tick - b.tick)[0]?.bpm ?? 120
+  const tempos = parts.flatMap((part) => part.tempos).sort((a, b) => a.tick - b.tick)
+  return { parts, division, tempos }
+}
+
+export function readMidi(bytes: ArrayBuffer): {
+  name?: string
+  bpm: number
+  bars: number
+  notes: Note[]
+  volumes: Partial<Record<Track, number>>
+} {
+  const { parts, division, tempos } = parseMidi(bytes)
+  const tempo = tempos[0]?.bpm ?? 120
   const bpm = Math.round(Math.min(240, Math.max(40, tempo)) * 100) / 100
   const notes: Note[] = []
   const volumes: Partial<Record<Track, number>> = {}
@@ -253,6 +281,7 @@ export function readMidi(bytes: ArrayBuffer): {
       notes.push({
         id: uid(),
         track,
+        style: track === 'piano' ? soundStyle(keyboardSound(note.program).program) : undefined,
         midi: note.midi,
         start: note.tick / division,
         duration: (note.end - note.tick) / division,
@@ -264,4 +293,59 @@ export function readMidi(bytes: ArrayBuffer): {
   if (bars > 64) throw new Error('64마디 이하의 MIDI 파일을 선택해 주세요.')
   const name = !parts[0].notes.length ? parts[0].name : undefined
   return { name, bpm, bars, notes: notes.sort((a, b) => a.start - b.start), volumes }
+}
+
+// Piano practice plays the original timeline in seconds, independent of the studio's bar grid.
+export type PerformanceNote = Pick<Note, 'track' | 'midi' | 'start' | 'duration' | 'velocity' | 'style'> & {
+  part: string
+}
+
+export function readPerformance(bytes: ArrayBuffer): PerformanceNote[] {
+  const { parts, division, tempos } = parseMidi(bytes)
+  const clock = [{ tick: 0, time: 0, rate: 0.5 / division }]
+  for (const { tick, bpm } of tempos) {
+    const prev = clock.at(-1)!
+    clock.push({ tick, time: prev.time + (tick - prev.tick) * prev.rate, rate: 60 / bpm / division })
+  }
+  function after(events: { tick: number }[], tick: number) {
+    let lo = 0,
+      hi = events.length
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1
+      if (events[mid].tick <= tick) lo = mid + 1
+      else hi = mid
+    }
+    return lo
+  }
+  function seconds(tick: number) {
+    const segment = clock[after(clock, tick) - 1]
+    return segment.time + (tick - segment.tick) * segment.rate
+  }
+  const notes: PerformanceNote[] = []
+  for (const [i, part] of parts.entries()) {
+    const channels = new Set(part.notes.map((n) => n.channel))
+    for (const channel of channels) {
+      const pedal = part.pedals
+        .filter((p) => p.channel === channel)
+        .filter((p, j, list) => !j || p.down !== list[j - 1].down)
+      const name = i + 1 + ' · ' + (part.name || '트랙') + (channels.size > 1 ? ' Ch.' + (channel + 1) : '')
+      for (const n of part.notes) {
+        if (n.channel !== channel) continue
+        const track = projectTrack(n, channels.size === 1 ? part.name : '')
+        const at = after(pedal, n.end)
+        const end = track !== 'drums' && pedal[at - 1]?.down ? (pedal[at]?.tick ?? part.endTick) : n.end
+        const start = seconds(n.tick)
+        notes.push({
+          track,
+          part: name,
+          style: track === 'piano' ? soundStyle(keyboardSound(n.program).program) : undefined,
+          midi: n.midi,
+          start,
+          duration: seconds(Math.max(n.end, end)) - start,
+          velocity: n.velocity * (part.volumes[channel] ?? 1),
+        })
+      }
+    }
+  }
+  return notes.sort((a, b) => a.start - b.start)
 }

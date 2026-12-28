@@ -1,0 +1,437 @@
+.free-view .actions button.take-button {
+  width: 78px;
+  flex: none;
+  gap: 7px;
+  padding: 0 6px;
+  background: #3a242d;
+  border-color: #804152;
+  color: #ff9bae;
+  font-variant-numeric: tabular-nums;
+}
+.take-button i {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #ff5c79;
+}
+.free-view .actions .take-button[aria-pressed='true'] {
+  color: white;
+  background: #a52c48;
+  border-color: #ff8195;
+}
+.take-button[aria-pressed='true'] i {
+  border-radius: 2px;
+  background: white;
+}
+.take-guide {
+  position: fixed;
+  pointer-events: none;
+  z-index: 30;
+  left: 50%;
+  top: 24dvh;
+  transform: translateX(-50%);
+  display: grid;
+  justify-items: center;
+  gap: 7px;
+  padding: 14px 22px 19px;
+  border-radius: 16px;
+  border: 1px solid #ffffff35;
+  background: #171820ed;
+  box-shadow: 0 8px 34px #0006;
+  white-space: nowrap;
+}
+.take-guide strong {
+  font-size: clamp(32px, 6dvh, 52px);
+  line-height: 1.1;
+  color: var(--lime);
+}
+.take-guide div {
+  display: flex;
+  gap: 6px;
+}
+.take-guide i {
+  width: 19px;
+  height: 4px;
+  background: #50515c;
+  border-radius: 8px;
+}
+.take-guide .lit {
+  background: var(--lime);
+}
+@media (min-width: 961px) and (max-width: 1250px) {
+  .free-view .top .wrap,
+  .free-view .actions {
+    gap: 6px;
+  }
+  .free-view .top nav {
+    margin-left: 0;
+  }
+  .free-view .choice {
+    padding-inline: 8px;
+  }
+  .free-view .actions .master {
+    padding-right: 6px;
+    margin-right: 0;
+  }
+  .free-view .actions .slider {
+    width: 58px;
+  }
+}
+@media (max-width: 560px), (max-height: 560px) and (orientation: landscape) {
+  .free-view .actions button.take-button {
+    font-size: 12px;
+    width: 61px;
+    gap: 4px;
+  }
+  .free-view .top .brand {
+    font-size: 0;
+    gap: 0;
+  }
+}
+@media (max-width: 430px), (max-width: 815px) and (max-height: 560px) and (orientation: landscape) {
+  .free-view .actions .slider {
+    width: 40px;
+  }
+  .free-view .actions button.room-switch {
+    padding-inline: 5px;
+    gap: 4px;
+  }
+}
+@media (max-width: 405px) {
+  .free-view .top .brand {
+    display: none;
+  }
+  .free-view .actions {
+    width: 100%;
+    justify-content: space-between;
+    gap: 1px;
+  }
+}
+@media (max-width: 345px) {
+  .free-view .actions .slider {
+    width: 30px;
+  }
+  .free-view .actions button.room-switch svg {
+    display: none;
+  }
+}
+.take-editor {
+  width: min(820px, 96vw);
+  max-height: 95dvh;
+  background: #1d1e25;
+  border: 1px solid #40414c;
+  padding: 20px;
+  font-variant-numeric: tabular-nums;
+}
+.take-heading,
+.take-toolbar,
+.take-pages,
+.take-tracks,
+.take-tools,
+.take-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.take-editor h2 {
+  margin: 0;
+  font-size: 20px;
+  letter-spacing: -0.035em;
+}
+.take-heading button,
+.take-pages,
+.take-tracks button:last-child,
+.take-tools .danger {
+  margin-left: auto;
+}
+.take-editor small,
+.take-editor p {
+  font-size: 13px;
+  color: #b9bac6;
+}
+.take-editor p {
+  text-align: center;
+}
+.take-editor button:not(.icon, .take-lane button),
+.take-editor select,
+.take-editor input[type='number'] {
+  height: 35px;
+  padding-inline: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: 8px;
+  gap: 5px;
+}
+.take-editor button:not(.primary, .icon, .take-lane button),
+.take-editor select,
+.take-editor input[type='number'] {
+  border: 1px solid #42434e;
+  background: #2a2b34;
+}
+.take-editor button:hover:enabled {
+  filter: brightness(1.15);
+}
+.take-toolbar,
+.take-tracks,
+.take-timing,
+.take-inspect,
+.take-footer {
+  margin-top: 14px;
+}
+.take-timing,
+.take-timing label,
+.take-timing > div {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: #caccd8;
+  font-size: 13px;
+}
+.take-timing {
+  flex-wrap: wrap;
+  gap: 6px 18px;
+}
+.take-timing label {
+  margin-right: auto;
+}
+.take-editor .take-timing > div button:not(.icon) {
+  width: 34px;
+  height: 32px;
+  padding: 0;
+  color: white;
+}
+.take-hint {
+  margin-top: 7px;
+  font-size: 12px;
+  color: #b4b5c2;
+  word-break: keep-all;
+}
+.take-hint strong {
+  color: var(--lime);
+}
+.take-editor .take-tracks button[aria-pressed='true'] {
+  border-color: color-mix(in srgb, var(--accent) 55%, #23232b);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, #23232b);
+}
+.take-scroll {
+  margin-top: 8px;
+  overflow: auto;
+  border-radius: 10px;
+  background: #121319;
+  border: 1px solid #3b3c46;
+  max-height: 38dvh;
+  min-height: 114px;
+  scrollbar-color: #50525f #181920;
+}
+.take-score {
+  position: relative;
+  --label: 76px;
+}
+.take-row {
+  display: grid;
+  grid-template-columns: var(--label) 1fr;
+  align-items: stretch;
+  min-height: 30px;
+  border-bottom: 1px solid #2d2f38;
+}
+.take-row b {
+  display: grid;
+  place-items: center;
+  color: #d1d3df;
+  background: #242630;
+  font-size: 12px;
+}
+.take-ruler {
+  background: #242630;
+  position: sticky;
+  top: 0;
+  z-index: 3;
+}
+.take-ruler div {
+  display: flex;
+}
+.take-ruler span {
+  width: 25%;
+  border-left: 1px solid #52545e;
+  padding: 6px 0 0 7px;
+  font-size: 12px;
+}
+.take-lane {
+  position: relative;
+  overflow: hidden;
+  height: 46px;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: crosshair;
+  background:
+    linear-gradient(90deg, #484955 1px, transparent 1px) 0 0 / 25% 100%,
+    linear-gradient(90deg, #30313b 1px, transparent 1px) 0 0 / var(--step) 100%;
+}
+.take-row:nth-child(odd) .take-lane {
+  background-color: #191a21;
+}
+.take-lane button {
+  position: absolute;
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+.take-block {
+  top: 5px;
+  height: 28px;
+  min-width: 6px;
+  max-width: 100%;
+  cursor: grab;
+  border-radius: 4px;
+  background: var(--accent);
+  border-right: 1px solid #161720ab;
+}
+.take-block:active {
+  cursor: grabbing;
+}
+.take-block::before {
+  content: '';
+  position: absolute;
+  inset: -5px -3px;
+}
+.take-lane button[aria-pressed='true'] {
+  z-index: 1;
+  box-shadow: inset 0 0 0 2px #fff;
+}
+.take-grip {
+  bottom: 1px;
+  z-index: 2;
+  width: 24px;
+  height: 22px;
+  color: #171820;
+  background: #f8f8fa;
+  border-radius: 6px;
+  border: 1px solid #171820;
+  cursor: ew-resize;
+  box-shadow: 0 2px 5px #0006;
+}
+.take-grip.left {
+  left: clamp(0px, calc(var(--edge) - 24px), calc(100% - 50px));
+  border-top-right-radius: 0;
+}
+.take-grip.right {
+  left: clamp(26px, var(--edge), calc(100% - 24px));
+  border-top-left-radius: 0;
+}
+.take-grip svg {
+  pointer-events: none;
+  stroke-width: 3;
+}
+.take-lane button:focus-visible {
+  outline-offset: -2px;
+  outline-color: #fff;
+}
+.take-cursor {
+  position: absolute;
+  inset: 0 0 0 var(--label);
+  pointer-events: none;
+  z-index: 2;
+}
+.take-cursor i {
+  position: absolute;
+  height: 100%;
+  width: 2px;
+  background: var(--lime);
+}
+.take-inspect {
+  background: #24252e;
+  border-radius: 10px;
+  padding: 12px;
+}
+.take-tools strong {
+  min-width: 60px;
+  text-align: center;
+  font-size: 13px;
+}
+.take-fields {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr 1fr 1fr 1.5fr;
+  gap: 10px;
+  margin-top: 12px;
+}
+.take-fields label {
+  font-size: 12px;
+  color: #bfc0ce;
+  min-width: 0;
+}
+.take-fields input,
+.take-fields select {
+  display: block;
+  width: 100%;
+  margin: 4px 0 0;
+  height: 35px;
+  accent-color: var(--lime);
+  color: #fff;
+}
+.take-footer small {
+  margin-right: auto;
+}
+@media (max-width: 600px), (max-height: 560px) {
+  .take-editor {
+    padding: 12px;
+  }
+  .take-editor button:not(.icon, .take-lane button),
+  .take-editor select,
+  .take-editor input[type='number'] {
+    font-size: 12px;
+    padding-inline: 7px;
+  }
+  .take-toolbar,
+  .take-pages,
+  .take-tracks,
+  .take-tools,
+  .take-footer {
+    gap: 5px;
+  }
+  .take-toolbar,
+  .take-tracks,
+  .take-timing,
+  .take-scroll,
+  .take-inspect,
+  .take-footer {
+    margin-top: 9px;
+  }
+  .take-timing,
+  .take-timing label,
+  .take-timing > div {
+    gap: 4px;
+    font-size: 12px;
+  }
+  .take-timing {
+    justify-content: space-between;
+  }
+  .take-timing label {
+    margin: 0;
+    font-size: 0;
+  }
+  .take-editor .take-timing > div button:not(.icon) {
+    width: 30px;
+  }
+  .take-fields {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .take-fields label:last-child {
+    grid-column: span 2;
+  }
+  .take-footer small {
+    width: 100%;
+  }
+  .take-footer .primary {
+    margin-left: auto;
+  }
+  .take-inspect {
+    padding: 8px;
+  }
+  .take-score {
+    --label: 58px;
+  }
+  .take-scroll {
+    max-height: 29dvh;
+  }
+}

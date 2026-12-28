@@ -18,6 +18,7 @@ import './style.css'
 import { Studio } from './studio'
 import { labels } from './project'
 import { preloadSamples } from './audio'
+import { soundStyle } from './keyboardSounds'
 import { tracks, type Track, type Note } from './types'
 import Instruments from './Instruments'
 import { MasterVolume, Timeline, Transport, tint, marks } from './Timeline'
@@ -25,11 +26,14 @@ import { Dialog, type Panel } from './Dialogs'
 import { Practice } from './Practice'
 import { Controller } from './controller'
 import { LoopBacking, FreeMetro } from './LoopStrip'
+import { RecordButton, TakeEditor } from './TakeEditor'
 import './play.css'
 import './piano.css'
+import './lesson.css'
 import './guitar.css'
 import './drums.css'
 import './loop.css'
+import './take.css'
 
 interface InstallPrompt extends Event {
   prompt: () => Promise<unknown>
@@ -89,9 +93,12 @@ function Keyboard({
   return (
     <Instruments
       track={track}
+      pianoStudio={track === 'piano' ? studio : undefined}
       drumLoop={free && (track === 'drums' || track === 'piano') ? studio.drumLoop : undefined}
-      backingBpm={backingBpm}
-      bpm={pianoTempo ?? studio.snapshot().project.bpm}
+      drumMix={studio.drumMix}
+      backingBpm={track === 'guitar' ? (studio.snapshot().take?.bpm ?? backingBpm) : backingBpm}
+      backingBeat={studio.backingBeat}
+      bpm={studio.snapshot().take?.bpm ?? pianoTempo ?? studio.snapshot().project.bpm}
       audioTime={studio.audioTime}
       disabled={disabled}
       activeNotes={[...active, ...midi]}
@@ -101,7 +108,7 @@ function Keyboard({
   )
 }
 function App({ studio }: { studio: Studio }) {
-  const { project, save, recording, practice, inStudio } = useSyncExternalStore(
+  const { project, save, recording, practice, inStudio, take, review } = useSyncExternalStore(
     studio.subscribe,
     studio.snapshot,
   )
@@ -152,7 +159,10 @@ function App({ studio }: { studio: Studio }) {
     () =>
       new Controller((key, v) => {
         if (document.hidden || document.querySelector('dialog[open]')) return () => {}
-        const stop = studio.perform(currentTrack.current, key, v)
+        const { main, left } = studio.snapshot().keyboard
+        const style =
+          currentTrack.current === 'piano' ? soundStyle(key < 60 ? (left ?? main) : main) : undefined
+        const stop = studio.perform(currentTrack.current, key, v, style)
         lit((keys) => [...keys, key])
         return () => {
           stop()
@@ -204,11 +214,12 @@ function App({ studio }: { studio: Studio }) {
       }
     }
     const save = () => {
+      studio.finishTake()
       studio.releaseAll()
       void studio.flush()
     }
     const shortcuts = (e: KeyboardEvent) => {
-      if (panel || e.target instanceof HTMLInputElement) return
+      if (panel || studio.snapshot().review || e.target instanceof HTMLInputElement) return
       if (studio.snapshot().inStudio && (e.ctrlKey || e.metaKey) && e.code === 'KeyZ') {
         e.preventDefault()
         studio.history(e.shiftKey)
@@ -285,8 +296,17 @@ function App({ studio }: { studio: Studio }) {
           )}
           <div className="actions">
             {!inStudio && <MasterVolume studio={studio} />}
+            {!inStudio && (
+              <RecordButton studio={studio} track={track} take={take} disabled={opening || !!review} />
+            )}
             {!inStudio && <FreeMetro loop={studio.drumLoop} />}
-            <button className="icon" aria-label="사용법" title="사용법" onClick={() => show('help')}>
+            <button
+              className="icon"
+              disabled={!!take}
+              aria-label="사용법"
+              title="사용법"
+              onClick={() => show('help')}
+            >
               <CircleHelp size={19} />
             </button>
             {inStudio ? (
@@ -317,7 +337,7 @@ function App({ studio }: { studio: Studio }) {
             {!focus && (
               <button
                 className={'room-switch' + (inStudio ? ' primary' : '')}
-                disabled={opening}
+                disabled={opening || !!take}
                 onClick={toggleRoom}
               >
                 {inStudio ? (
@@ -344,7 +364,7 @@ function App({ studio }: { studio: Studio }) {
               <Keyboard
                 studio={studio}
                 track={t}
-                disabled={!!panel}
+                disabled={!!panel || !!review}
                 midi={track === t ? midi : []}
                 free={!inStudio}
               />
@@ -360,6 +380,7 @@ function App({ studio }: { studio: Studio }) {
           </section>
         )}
       </main>
+      {review && <TakeEditor studio={studio} review={review} />}
       {panel && (
         <Dialog
           key={panel}

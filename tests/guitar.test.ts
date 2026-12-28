@@ -4,6 +4,11 @@ import {
   arpeggio,
   arpPatterns,
   chordLayout,
+  leadIndex,
+  leadKeys,
+  stringSwitch,
+  moveStrings,
+  positions,
   restoreBanks,
   strokeKeys,
   rhythmStep,
@@ -17,6 +22,55 @@ import {
   chordName,
 } from '../src/guitar'
 import { demoProject } from '../src/project'
+import { naturalRows } from '../src/piano'
+
+test('G and H move a single string, stop at the ends and keep the 5 shortcut', () => {
+  let offset = 0
+  const ranges = [...'GHHHGGG'].map((key) => {
+    offset = moveStrings(offset, key as 'G' | 'H')
+    return offset
+  })
+  assert.deepEqual(ranges, [0, 1, 2, 2, 1, 0, 0])
+  assert.deepEqual(
+    [0, 1, 2].map((i) => moveStrings(i, '5')),
+    [2, 0, 0],
+  )
+})
+
+test('fretboard keys split four per hand and match the piano in all three string ranges', () => {
+  assert.deepEqual(leadKeys, ['12347890', 'QWERUIOP', 'ASDFJKL;', 'ZXCVNM,.'])
+  assert.deepEqual(leadKeys.slice(1), naturalRows)
+  assert.equal(new Set(leadKeys.join('')).size, 32)
+  const reachable = new Set<number>()
+  for (const offset of [0, 1, 2]) {
+    for (const [row, keys] of leadKeys.entries()) {
+      for (const [col, key] of [...keys].entries()) {
+        const code = key === ',' ? 'Comma' : key === '.' ? 'Period' : key
+        const index = leadIndex(code, offset)
+        assert.equal(index, (row + offset) * 8 + col)
+        reachable.add(index)
+        for (const fret of positions) assert.ok(fret + (index % 8) <= 17)
+      }
+    }
+    for (const key of [
+      stringSwitch,
+      'G',
+      'H',
+      'T',
+      'Y',
+      'B',
+      'BracketLeft',
+      'BracketRight',
+      'Space',
+      'ShiftLeft',
+    ])
+      assert.equal(leadIndex(key, offset), -1)
+  }
+  assert.equal(reachable.size, 48)
+  assert.equal(leadIndex('9', 0), 6)
+  assert.equal(leadIndex('F', 0), 19)
+  assert.equal(leadIndex('J', 0), 20)
+})
 
 test('a held stroke repeats a four-beat pattern at the requested tempo from either direction', () => {
   for (const [pattern, { beats }] of rhythms.entries()) {

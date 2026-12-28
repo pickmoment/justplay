@@ -85,14 +85,16 @@
   margin-top: clamp(14px, 2.4svh, 24px);
 }
 .free-view .ins .ins-key kbd {
-  font-size: 19px;
-  height: 24px;
+  font-size: 14px;
 }
 .free-view .ins .ins-black kbd {
-  font-size: 16px;
+  font-size: 12px;
 }
-.free-view .ins-key span {
-  font-size: 14px;
+.free-view .ins .ins-key span {
+  font-size: clamp(16px, 2.2cqw, 21px);
+}
+.free-view .ins .ins-black span {
+  font-size: clamp(13px, 2cqw, 17px);
 }
 .free-view .ins button.ins-white {
   padding-bottom: clamp(21px, 3.7svh, 42px);
@@ -129,9 +131,6 @@
   .free-view .ins-body {
     height: clamp(250px, 37vw, 370px);
   }
-  .free-view .ins-key kbd {
-    font-size: 16px;
-  }
   .free-view .ins-tips {
     font-size: 13px;
   }
@@ -142,16 +141,13 @@
     gap: 14px;
   }
   .free-view .ins .ins-key kbd {
-    font-size: 15px;
-  }
-  .free-view .ins .ins-black kbd {
-    font-size: 13px;
-  }
-  .free-view .ins .ins-key span {
     font-size: 12px;
   }
+  .free-view .ins .ins-black kbd {
+    font-size: 11px;
+  }
   .free-view .ins .ins-black span {
-    font-size: 10px;
+    font-size: 12px;
   }
   .free-view .ins-tips {
     font-size: 12px;
@@ -270,10 +266,6 @@
     padding-bottom: 15px;
     gap: 2px;
   }
-  .free-view .ins .ins-key kbd {
-    height: 17px;
-    font-size: 13px;
-  }
   .free-view .ins-tips {
     margin-top: 9px;
   }
@@ -380,11 +372,13 @@
     gap: 2px;
   }
   .free-view .ins .ins-key kbd {
-    font-size: 13px;
-    height: 16px;
+    font-size: 11px;
   }
   .free-view .ins .ins-key span {
-    font-size: 11px;
+    font-size: 14px;
+  }
+  .free-view .ins .ins-black span {
+    font-size: 12px;
   }
 }
 nav {

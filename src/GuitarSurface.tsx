@@ -25,9 +25,16 @@ import {
   qualities,
   rhythms,
   dynamics,
+  accentNames,
+  accentPresets,
+  beatAccent,
   stringsFor,
   tuning,
   leadKeys,
+  leadIndex,
+  stringSwitch,
+  lastStringOffset,
+  moveStrings,
   positions,
 } from './guitar'
 
@@ -66,6 +73,8 @@ function ChordEditor({
   const [tempo, setTempo] = useState(String(preferences.bpm))
   const [slot, select] = useState(initial)
   const chord = draft[slot]
+  const levels = settings.beatAccents
+  const preset = levels ? accentPresets.findIndex((p) => p.levels.every((n, i) => levels[i] === n)) : -2
   function update(changes: Partial<Chord>) {
     set(draft.map((c, i) => (i === slot ? { ...chord, ...changes } : c)))
   }
@@ -88,8 +97,21 @@ function ChordEditor({
             <X size={20} />
           </button>
         </div>
-        <h3>반복 연주</h3>
-        <p>다운·업을 길게 누르면 선택한 리듬으로, L을 길게 누르면 아르페지오로 반복합니다.</p>
+        <h3>스트로크</h3>
+        <label>
+          자동 스트로크
+          <input
+            type="checkbox"
+            role="switch"
+            checked={settings.autoStrum}
+            onChange={(e) => adjust({ ...settings, autoStrum: e.target.checked })}
+          />
+        </label>
+        <p>
+          {settings.autoStrum
+            ? '다운·업 키나 패드를 누르고 있는 동안 선택한 리듬을 반복합니다.'
+            : '다운·업 키나 패드를 길게 눌러도 한 번만 칩니다.'}
+        </p>
         {projectBpm === undefined ? (
           <label>
             템포 (BPM)
@@ -98,22 +120,72 @@ function ChordEditor({
         ) : (
           <p>현재 반주 템포({projectBpm} BPM)를 따릅니다.</p>
         )}
+        {settings.autoStrum && (
+          <>
+            <label>
+              스트로크 리듬
+              <select
+                value={settings.rhythm}
+                onChange={(e) => adjust({ ...settings, rhythm: Number(e.target.value) })}
+              >
+                {rhythms.map(({ name }, i) => (
+                  <option key={name} value={i}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <p>{rhythms[settings.rhythm].description}</p>
+          </>
+        )}
         <label>
-          스트로크 리듬
+          박자별 강약
           <select
-            value={settings.rhythm}
-            onChange={(e) => adjust({ ...settings, rhythm: Number(e.target.value) })}
+            value={preset}
+            onChange={(e) =>
+              adjust({ ...settings, beatAccents: accentPresets[Number(e.target.value)]?.levels })
+            }
           >
-            {rhythms.map(({ name }, i) => (
+            <option value={-2}>리듬 기본</option>
+            {accentPresets.map(({ name }, i) => (
               <option key={name} value={i}>
                 {name}
               </option>
             ))}
+            {preset === -1 && <option value={-1}>직접 설정</option>}
           </select>
         </label>
-        <p>{rhythms[settings.rhythm].description}</p>
+        {levels && (
+          <div className="beat-accents" role="group" aria-label="반 박씩 강약 조절">
+            {levels.map((level, i) => {
+              const beat = Math.floor(i / 2) + 1
+              return (
+                <button
+                  key={i}
+                  type="button"
+                  aria-label={beat + '박' + (i % 2 ? ' 엇박' : '') + ' ' + accentNames[level]}
+                  onClick={() =>
+                    adjust({
+                      ...settings,
+                      beatAccents: levels.map((n, j) => (i === j ? (n + 1) % accentNames.length : n)),
+                    })
+                  }
+                >
+                  <span>{i % 2 ? '&' : beat}</span>
+                  <i style={{ height: 5 + level * 7 }} />
+                  <b>{accentNames[level]}</b>
+                </button>
+              )
+            })}
+          </div>
+        )}
+        <p>
+          {levels
+            ? '칸을 누르면 약 → 중 → 강으로 바뀝니다. &는 엇박입니다.'
+            : '직접 칠 때는 1·3박을, 자동 연주에서는 선택한 리듬의 강박을 살립니다. 다른 패턴을 고르면 반 박씩 조절할 수 있어요.'}
+        </p>
         <label>
-          스트로크 강약
+          강약 차이
           <select
             value={settings.dynamics}
             onChange={(e) => adjust({ ...settings, dynamics: Number(e.target.value) })}
@@ -125,9 +197,15 @@ function ChordEditor({
             ))}
           </select>
         </label>
-        <p>반복 중 Shift를 누르면 강해집니다. 패드에서는 위로 밀면 세게, 아래로 밀면 여리게 연주합니다.</p>
+        <p>
+          {settings.autoStrum
+            ? '반복 중 Shift를 누르거나 패드를 위로 쓸면 강해집니다.'
+            : '반주가 없으면 첫 스트로크가 1박입니다. Shift를 누르거나 패드 위쪽을 치면 강해집니다.'}
+        </p>
+        <h3>아르페지오</h3>
+        <p>L 또는 아르페지오 패드를 길게 누르면 반복합니다.</p>
         <label>
-          아르페지오
+          연주 패턴
           <select
             value={settings.pattern}
             onChange={(e) => adjust({ ...settings, pattern: Number(e.target.value) })}
@@ -223,8 +301,9 @@ export function Guitar(props: PerformProps) {
   const [slot, setSlot] = useState(0)
   const selected = useRef(0)
   const [position, setPosition] = useState(0)
-  const [low, setLow] = useState(false)
+  const [stringOffset, setStringOffset] = useState(0)
   const { play, voices, end, allOff } = useVoices(props)
+  const plucked = useRef(new WeakSet<NonNullable<ReturnType<typeof play>>>()).current
   const fingers = useRef(new Map<string, Finger>()).current
   const [attacks, mark] = useState<number[]>([0, 0, 0, 0, 0, 0])
   const chords = banks[bank]
@@ -232,7 +311,7 @@ export function Guitar(props: PerformProps) {
   const muted = mute || palm || cut !== null
   const currentStrings = () => stringsFor(chords[selected.current], capo)
   const synced = props.backingBpm ? { ...preferences, bpm: props.backingBpm } : preferences
-  const arpeggiator = useArpeggio(props, synced, currentStrings, muted, strike)
+  const arpeggiator = useArpeggio(props, synced, currentStrings, muted, pluck)
   const strumming = useStrumming(props, synced, currentStrings, spread, muted, strike, damp)
   const { motion, holding, pulse } = strumming
   const rhythm = rhythms[preferences.rhythm]
@@ -242,8 +321,15 @@ export function Guitar(props: PerformProps) {
       {[...rhythm.directions].map((d, i) => (
         <b
           key={i}
-          className={pulse % rhythm.directions.length === i ? 'current' : ''}
-          style={{ opacity: pulse % rhythm.directions.length === i ? 1 : 0.25 + rhythm.accents[i] * 0.75 }}
+          className={pulse.index % rhythm.directions.length === i ? 'current' : ''}
+          style={{
+            opacity:
+              pulse.index % rhythm.directions.length === i
+                ? 1
+                : 0.25 +
+                  beatAccent(preferences.beatAccents, pulse.startBeat + rhythm.beats[i], rhythm.accents[i]) *
+                    0.75,
+          }}
         >
           {rhythm.touches[i] === 'mute'
             ? '×'
@@ -266,7 +352,7 @@ export function Guitar(props: PerformProps) {
   }
   function strike(i: number, n: number, v: number, style?: string, off?: () => void, duration?: number) {
     if (n < 0) return
-    play(
+    const voice = play(
       idOf(i),
       n,
       v,
@@ -275,10 +361,16 @@ export function Guitar(props: PerformProps) {
       off,
     )
     mark((prev) => prev.map((a, k) => (k === i ? a + 1 : a)))
+    return voice
   }
-  function damp(notes: number[]) {
+  function pluck(i: number, n: number, v: number, off?: () => void) {
+    const voice = strike(i, n, v, undefined, off)
+    if (voice) plucked.add(voice)
+  }
+  function damp(notes: number[], keepPlucked = false) {
     notes.forEach((n, j) => {
-      if (voices.get(idOf(j))?.midi !== n) end(idOf(j))
+      const voice = voices.get(idOf(j))
+      if (voice && voice.midi !== n && !(keepPlucked && plucked.has(voice))) end(idOf(j))
     })
   }
   function choose(i: number, v: number) {
@@ -286,8 +378,9 @@ export function Guitar(props: PerformProps) {
     selected.current = i
     const picking = changed ? arpeggiator.changeChord() : arpeggiator.playing
     const repeating = changed ? strumming.changeChord() : !!holding
-    // During a held rhythm, let the current sweep finish before damping the old chord.
-    if (!repeating) damp(currentStrings())
+    // A chord selection between individual plucks should let each string ring
+    // until it decays or is played again, even after the arpeggio pad is released.
+    if (!repeating && !picking) damp(currentStrings(), mode === 0)
     setSlot(i)
     if (mode === 1 && !picking && !repeating) strum('down', v)
   }
@@ -300,7 +393,7 @@ export function Guitar(props: PerformProps) {
     if (n < 0) return
     arpeggiator.stop()
     strumming.stop()
-    strike(i, n, v)
+    pluck(i, n, v)
   }
   // One vibrating note per string. Releasing the highest fret reveals a
   // lower finger that is still holding the same string.
@@ -348,14 +441,16 @@ export function Guitar(props: PerformProps) {
         return true
       }
       if (solo) {
-        if (key === 'BracketLeft' || key === 'BracketRight')
-          setPosition((i) => Math.max(0, Math.min(positions.length - 1, i + (key === 'BracketLeft' ? -1 : 1))))
-        else if (key === '9') setLow((l) => !l)
+        if (key === 'T' || key === 'BracketLeft') setPosition((i) => Math.max(0, i - 1))
+        else if (key === 'Y' || key === 'BracketRight')
+          setPosition((i) => Math.min(positions.length - 1, i + 1))
+        else if (key === 'B') setPosition(0)
+        else if (key === 'G' || key === 'H' || key === stringSwitch)
+          setStringOffset((offset) => moveStrings(offset, key))
         else {
-          const character = key === 'Comma' ? ',' : key
-          const index = character.length === 1 ? leadKeys.join('').indexOf(character) : -1
+          const index = leadIndex(key, stringOffset)
           if (index < 0) return false
-          fret(key, index + (low ? 16 : 0), v)
+          fret(key, index, v)
         }
         return true
       }
@@ -379,7 +474,7 @@ export function Guitar(props: PerformProps) {
       }
       strumming.release(key)
       if (key === 'Space') setPalm(false)
-      else if (key === 'L') arpeggiator.stop('key')
+      else if (!solo && key === 'L') arpeggiator.stop('key')
       else lift(key)
     },
     () => {
@@ -484,12 +579,27 @@ export function Guitar(props: PerformProps) {
         <div className="ins-options">
           {solo ? (
             <>
-              <button onClick={() => setLow(!low)} aria-label="키보드 줄 전환">
-                {low ? '3–6' : '1–4'}번 줄 <kbd>9</kbd>
-              </button>
+              <select
+                className="ins-scale string-range"
+                aria-label="키보드 줄 전환"
+                aria-keyshortcuts={'G H ' + stringSwitch}
+                title="G로 위로 한 줄, H로 아래로 한 줄, 5로 양 끝 전환"
+                value={stringOffset}
+                onChange={(e) => {
+                  setStringOffset(Number(e.target.value))
+                  e.currentTarget.blur()
+                }}
+              >
+                {Array.from({ length: lastStringOffset + 1 }, (_, i) => (
+                  <option key={i} value={i}>
+                    {i + 1}–{i + leadKeys.length}번 줄
+                  </option>
+                ))}
+              </select>
               <select
                 className="ins-scale"
                 aria-label="프렛 위치"
+                title="T · Y 또는 [ · ]로 이동, B로 개방현 복귀"
                 value={position}
                 onChange={(e) => {
                   setPosition(Number(e.target.value))
@@ -518,7 +628,7 @@ export function Guitar(props: PerformProps) {
               <button
                 className="edit-chords"
                 aria-label="기타 연주 설정"
-                title="스트로크 리듬과 강약 · 아르페지오 · 코드 편집"
+                title="자동 스트로크와 강약 · 아르페지오 · 코드 편집"
                 onClick={() => edit(true)}
               >
                 <Settings2 size={16} />
@@ -580,7 +690,7 @@ export function Guitar(props: PerformProps) {
               {Array.from({ length: 8 }, (_, col) => {
                 const i = 5 - row
                 const n = tuning[i] + positions[position] + col
-                const key = leadKeys[row - (low ? 2 : 0)]?.[col]
+                const key = leadKeys[row - stringOffset]?.[col]
                 return (
                   <button
                     key={col}
@@ -634,11 +744,14 @@ export function Guitar(props: PerformProps) {
                 className={[motion === id ? 'hit' : '', holding === id ? 'held' : ''].join(' ')}
                 aria-label={label}
                 title={
-                  id === 'down' || id === 'up'
+                  preferences.autoStrum && (id === 'down' || id === 'up')
                     ? label + ' · 누르고 있으면 ' + rhythms[preferences.rhythm].name + ' 반복'
                     : label
                 }
-                {...trigger((v, owner) => strum(id, v, owner), id === 'down' || id === 'up')}
+                {...trigger(
+                  (v, owner) => strum(id, v, owner),
+                  preferences.autoStrum && (id === 'down' || id === 'up'),
+                )}
               >
                 <Icon size={20} />
                 {label}
@@ -707,15 +820,18 @@ export function Guitar(props: PerformProps) {
             <>아르페지오 · {arpPatterns[preferences.pattern]} · 코드를 바꿔도 리듬이 이어집니다</>
           ) : solo ? (
             <>
-              <kbd>9</kbd> 줄 전환 <kbd>[</kbd>
-              <kbd>]</kbd> 프렛 이동 <em /> 같은 줄에서 두 음을 겹쳐 눌러 보세요
+              <kbd>F</kbd>
+              <kbd>J</kbd> 양손 검지 <em />
+              <kbd>G</kbd> 위로 <kbd>H</kbd> 아래로 <kbd>{stringSwitch}</kbd> 양 끝 전환 <em />
+              <kbd>T</kbd>
+              <kbd>Y</kbd> 프렛 이동 <kbd>B</kbd> 처음으로
             </>
           ) : (
             <>
               {mode === 1 ? '코드를 누르면 바로 연주합니다' : '코드를 고르고 ↓ ↑로 연주하세요'}
               <em />
               <kbd>{downKey}</kbd>
-              <kbd>{upKey}</kbd> 다운·업 · 길게 눌러 반복 <em />
+              <kbd>{upKey}</kbd> 다운·업{preferences.autoStrum && ' · 길게 눌러 반복'} <em />
               <kbd>1–6</kbd> 줄 피킹
             </>
           )}
@@ -729,7 +845,9 @@ export function Guitar(props: PerformProps) {
                 ? '같은 줄을 옆으로 밀어 음을 연결하세요'
                 : mode === 1
                   ? '코드를 누르면 바로 연주합니다'
-                  : '줄을 쓸거나 다운·업을 길게 눌러 반복하세요'}
+                  : preferences.autoStrum
+                    ? '줄을 쓸거나 다운·업을 길게 눌러 반복하세요'
+                    : '줄을 쓸거나 다운·업을 눌러 한 번씩 연주하세요'}
         </span>
         <span className="ins-strong">
           <kbd>Space</kbd> 팜 뮤트 <em />
