@@ -1,4 +1,5 @@
 import type { PerformProps, StrikeTiming } from './types'
+import { missedSteps } from './stepTiming'
 
 export const patterns = ['기본 화음', '아르페지오', '발라드', '왈츠'] as const
 export type PianoPattern = (typeof patterns)[number]
@@ -45,8 +46,8 @@ export function startPianoPattern(
     const now = audioTime()
     let wait = (group.start ?? now) + offset - now
     // Skip missed steps after a stall instead of playing them all at once.
-    if (!pending && wait < -0.025) {
-      const missed = Math.ceil(-wait / interval)
+    if (!pending) {
+      const missed = missedSteps(-wait, interval)
       count += missed
       offset += missed * interval
       wait += missed * interval

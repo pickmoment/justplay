@@ -12,9 +12,11 @@ import {
   Plus,
   SlidersHorizontal,
 } from 'lucide-react'
-import { LoopEditor } from './LoopEditor'
+import { deferredDialog } from './deferredDialog'
 import { clamp } from './project'
 import type { DrumLoop } from './drumLoop'
+
+const LoopEditor = deferredDialog(() => import('./LoopEditor').then((m) => m.LoopEditor))
 
 export function LoopSwitch({ loop }: { loop: DrumLoop }) {
   const { open, synced } = useSyncExternalStore(loop.subscribe, loop.snapshot)

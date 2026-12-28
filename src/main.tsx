@@ -1,5 +1,5 @@
 import { createRoot } from 'react-dom/client'
-import { Activity, useState, useRef, useEffect, useSyncExternalStore, useCallback } from 'react'
+import { Activity, memo, useState, useRef, useEffect, useSyncExternalStore, useCallback } from 'react'
 import {
   CircleHelp,
   Download,
@@ -22,11 +22,12 @@ import { soundStyle } from './keyboardSounds'
 import { tracks, type Track, type Note } from './types'
 import Instruments from './Instruments'
 import { MasterVolume, Timeline, Transport, tint, marks } from './Timeline'
-import { Dialog, type Panel } from './Dialogs'
+import type { Panel } from './Dialogs'
+import { deferredDialog } from './deferredDialog'
 import { Practice } from './Practice'
 import { Controller } from './controller'
 import { LoopBacking, FreeMetro } from './LoopStrip'
-import { RecordButton, TakeEditor } from './TakeEditor'
+import { RecordButton } from './RecordButton'
 import './play.css'
 import './piano.css'
 import './lesson.css'
@@ -34,6 +35,9 @@ import './guitar.css'
 import './drums.css'
 import './loop.css'
 import './take.css'
+
+const Dialog = deferredDialog(() => import('./Dialogs').then((m) => m.Dialog))
+const TakeEditor = deferredDialog(() => import('./TakeEditor').then((m) => m.TakeEditor))
 
 interface InstallPrompt extends Event {
   prompt: () => Promise<unknown>
@@ -44,7 +48,8 @@ window.addEventListener('beforeinstallprompt', (e) => {
   installEvent = e as InstallPrompt
   window.dispatchEvent(new Event('can-install'))
 })
-function Keyboard({
+const noMidi: number[] = []
+const Keyboard = memo(function Keyboard({
   studio,
   track,
   disabled,
@@ -62,7 +67,11 @@ function Keyboard({
     studio.drumLoop.subscribe,
     () => track === 'drums' && free && studio.drumLoop.snapshot().running,
   )
-  const running = studio.snapshot().playing || drumRunning
+  const playing = useSyncExternalStore(studio.subscribe, () => studio.snapshot().playing)
+  const take = useSyncExternalStore(studio.subscribe, () => studio.snapshot().take)
+  const bpm = useSyncExternalStore(studio.subscribe, () => studio.snapshot().project.bpm)
+  useSyncExternalStore(studio.subscribe, () => track === 'piano' && studio.snapshot().keyboard)
+  const running = playing || drumRunning
   const backingBpm = useSyncExternalStore(studio.drumLoop.subscribe, () =>
     free && (studio.drumLoop.snapshot().running || studio.drumLoop.snapshot().metro)
       ? studio.drumLoop.tempo
@@ -76,7 +85,7 @@ function Keyboard({
       set([])
       return
     }
-    let last = '',
+    let last: string | undefined,
       frame = 0
     function paint() {
       const notes = drumRunning ? studio.drumLoop.active() : studio.active(track)
@@ -96,9 +105,9 @@ function Keyboard({
       pianoStudio={track === 'piano' ? studio : undefined}
       drumLoop={free && (track === 'drums' || track === 'piano') ? studio.drumLoop : undefined}
       drumMix={studio.drumMix}
-      backingBpm={track === 'guitar' ? (studio.snapshot().take?.bpm ?? backingBpm) : backingBpm}
+      backingBpm={track === 'guitar' ? (take?.bpm ?? backingBpm) : backingBpm}
       backingBeat={studio.backingBeat}
-      bpm={studio.snapshot().take?.bpm ?? pianoTempo ?? studio.snapshot().project.bpm}
+      bpm={take?.bpm ?? pianoTempo ?? bpm}
       audioTime={studio.audioTime}
       disabled={disabled}
       activeNotes={[...active, ...midi]}
@@ -106,7 +115,7 @@ function Keyboard({
       onPlay={(...args) => studio.perform(track, ...args)}
     />
   )
-}
+})
 function App({ studio }: { studio: Studio }) {
   const { project, save, recording, practice, inStudio, take, review } = useSyncExternalStore(
     studio.subscribe,
@@ -365,7 +374,7 @@ function App({ studio }: { studio: Studio }) {
                 studio={studio}
                 track={t}
                 disabled={!!panel || !!review}
-                midi={track === t ? midi : []}
+                midi={track === t ? midi : noMidi}
                 free={!inStudio}
               />
             </Activity>

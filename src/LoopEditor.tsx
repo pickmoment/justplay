@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { ChevronLeft, ChevronRight, Headphones, Play, Square, Trash2, Undo2, X } from 'lucide-react'
 import { drumNames } from './drums'
@@ -28,7 +28,7 @@ export function LoopEditor({ loop, close }: { loop: DrumLoop; close: () => void 
   const dialog = useRef<HTMLDialogElement>(null)
   const head = useRef<HTMLDivElement>(null)
   const pages = useRef<HTMLDivElement>(null)
-  const cells = stepCells(pattern, bars, bar, layer)
+  const cells = useMemo(() => stepCells(pattern, bars, bar, layer), [pattern, bars, bar, layer])
   const group = cells.get(rows[row])?.[step] ?? []
   const hit = group.find((h) => h.note.id === selected) ?? group[0]
   const target = layer === -1 ? pattern.layers.length - 1 : layer
@@ -58,6 +58,7 @@ export function LoopEditor({ loop, close }: { loop: DrumLoop; close: () => void 
   useLayoutEffect(() => {
     if (!running) return
     let frame = 0
+    let lastPage = -1
     function paint() {
       const current = loop.beat / 4
       const page = Math.floor(current)
@@ -65,8 +66,11 @@ export function LoopEditor({ loop, close }: { loop: DrumLoop; close: () => void 
         head.current.hidden = page !== bar
         head.current.style.left = (current - page) * 100 + '%'
       }
-      for (const button of pages.current?.children ?? [])
-        button.classList.toggle('playing', Number(button.getAttribute('data-bar')) === page)
+      if (page !== lastPage) {
+        lastPage = page
+        for (const button of pages.current?.children ?? [])
+          button.classList.toggle('playing', Number(button.getAttribute('data-bar')) === page)
+      }
       frame = requestAnimationFrame(paint)
     }
     paint()

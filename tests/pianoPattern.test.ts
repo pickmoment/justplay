@@ -105,3 +105,10 @@ test('tempo changes preserve fractional beats and a stalled timer skips missed n
     [48, 55, 60, 55],
   )
 })
+
+test('recovering just after a beat keeps that attack and skips only the older steps', () => {
+  const { steps, tick } = rig('아르페지오')
+  tick(0.508)
+  tick(0.75)
+  assert.deepEqual(steps, [0, 2, 3])
+})

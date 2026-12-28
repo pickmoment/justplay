@@ -58,8 +58,31 @@ function rig(t: TestContext) {
   }
   const pad = controls.get('아르페지오')!
   const click = (label: string) => controls.get(label)!.onClick({ detail: 0 })
-  return { notes, wait, pad, click }
+  function stall(ms: number) {
+    clock += ms
+    t.mock.timers.tick(ms)
+  }
+  return { notes, wait, pad, click, stall }
 }
+
+test('a delayed timer skips missed plucks without shifting the next pattern step', (t) => {
+  const { notes, wait, pad, stall } = rig(t)
+  pad.onPointerDown({
+    pointerId: 1,
+    button: 0,
+    clientY: 0,
+    preventDefault() {},
+    currentTarget: { setPointerCapture() {}, getBoundingClientRect: () => ({ top: 0, height: 100 }) },
+  })
+  stall(460)
+  assert.equal(notes.length, 1)
+  wait(50)
+  assert.deepEqual(
+    notes.map((n) => n.start),
+    [0, 0.5],
+  )
+  pad.onPointerUp({ pointerId: 1 })
+})
 
 test('changing chords replaces the queued pluck on the beat and leaves other strings ringing', (t) => {
   const { notes, wait, pad, click } = rig(t)

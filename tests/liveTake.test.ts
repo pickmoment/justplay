@@ -5,7 +5,8 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { LiveTake, maxTakeBars, reviewPlayback } from '../src/liveTake'
 import { readMidi, writeMidi } from '../src/midi'
 import { Studio } from '../src/studio'
-import { RecordButton, TakeEditor } from '../src/TakeEditor'
+import { RecordButton } from '../src/RecordButton'
+import { TakeEditor } from '../src/TakeEditor'
 
 test('four count-in clicks use the audio clock and do not turn into notes', async () => {
   const clicks: [number, boolean][] = []

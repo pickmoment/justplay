@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { arpeggio, type GuitarSettings } from './guitar'
 import type { PerformProps } from './types'
+import { missedSteps } from './stepTiming'
 
 type Run = {
   owner: string
@@ -107,7 +108,9 @@ export function useArpeggio(
       }
       const elapsed = props.audioTime() - group.start
       // Avoid bursts of notes if the main thread was suspended.
-      if (elapsed > count * interval + interval) count = Math.ceil(elapsed / interval)
+      const skipped = missedSteps(elapsed - count * interval, interval)
+      count += skipped
+      step.current += skipped
       const remaining = count * interval - elapsed
       if (remaining <= 0.028) play()
       else current.timer = window.setTimeout(queue, (remaining - 0.024) * 1000)

@@ -3,6 +3,14 @@ import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 export default defineConfig({
   base: './',
+  build: {
+    rollupOptions: {
+      output: {
+        // Cache the React runtime independently of instrument and editor releases.
+        manualChunks: { react: ['react', 'react-dom/client', 'react/jsx-runtime'] },
+      },
+    },
+  },
   // Windows can lock audio exports while they are being written.
   server: { watch: { ignored: ['**/release/**', '**/.qa/**'] } },
   plugins: [

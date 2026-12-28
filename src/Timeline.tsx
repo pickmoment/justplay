@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, memo, type CSSProperties, type PointerEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, memo, type CSSProperties, type PointerEvent } from 'react'
 import {
   Piano,
   Guitar,
@@ -19,8 +19,8 @@ import {
   PenLine,
   GraduationCap,
 } from 'lucide-react'
-import { arrange, labels, colors, clamp, uid, nameOf } from './project'
-import { tracks, position, audible, type Track, type Project, type Note } from './types'
+import { labels, colors, clamp, uid, nameOf } from './project'
+import { tracks, position, audible, type Track, type Note } from './types'
 import type { Studio } from './studio'
 
 export const marks = { piano: Piano, guitar: Guitar, bass: GuitarElectric, drums: Drum }
@@ -47,12 +47,15 @@ function Beat({ studio }: { studio: Studio }) {
   const cursor = running ? null : studio.beat
   useEffect(() => {
     let frame = 0
+    let previous = -1
     const paint = () => {
-      const beat = studio.beat
-      const digits = [Math.floor(beat / 4) + 1, Math.floor(beat % 4) + 1]
-        .map((n) => String(n).padStart(2, '0'))
-        .join(' : ')
-      if (el.current && el.current.textContent !== digits) el.current.textContent = digits
+      const beat = Math.floor(studio.beat)
+      if (el.current && previous !== beat) {
+        previous = beat
+        el.current.textContent = [Math.floor(beat / 4) + 1, (beat % 4) + 1]
+          .map((n) => String(n).padStart(2, '0'))
+          .join(' : ')
+      }
       if (running) frame = requestAnimationFrame(paint)
     }
     paint()
@@ -197,9 +200,24 @@ export function Transport({
     </div>
   )
 }
-const Roll = memo(function Roll({ p, t, edit }: { p: Project; t: Track; edit: (n: Note) => void }) {
-  const { subset, min, max } = arrange(p.notes, t)
-  const len = p.bars * 4
+type RollProps = { notes: Note[]; bars: number; quantize: number; t: Track; edit: (n: Note) => void }
+function sameRoll(a: RollProps, b: RollProps) {
+  return (
+    a.t === b.t &&
+    a.bars === b.bars &&
+    a.quantize === b.quantize &&
+    a.edit === b.edit &&
+    (a.notes === b.notes || (a.notes.length === b.notes.length && a.notes.every((n, i) => n === b.notes[i])))
+  )
+}
+const Roll = memo(function Roll({ notes: subset, bars, quantize, t, edit }: RollProps) {
+  let min = 127,
+    max = 0
+  for (const note of subset) {
+    min = Math.min(min, note.midi)
+    max = Math.max(max, note.midi)
+  }
+  const len = bars * 4
   function create(e: React.MouseEvent<HTMLDivElement>) {
     const box = e.currentTarget.getBoundingClientRect()
     const start = clamp(Math.floor(((e.clientX - box.left) / box.width) * len * 4) / 4, 0, len - 0.25)
@@ -211,7 +229,7 @@ const Roll = memo(function Roll({ p, t, edit }: { p: Project; t: Track; edit: (n
   return (
     <div className="lane" onClick={create} title="빈 곳을 누르면 노트 추가">
       {subset.map((n) => {
-        const x = (position(n, p) * 100) / len
+        const x = (position(n, { bars, quantize }) * 100) / len
         const y = max === min ? 50 : 18 + (64 * (max - n.midi)) / (max - min)
         return (
           <i
@@ -233,7 +251,7 @@ const Roll = memo(function Roll({ p, t, edit }: { p: Project; t: Track; edit: (n
       })}
     </div>
   )
-})
+}, sameRoll)
 function Head({ studio }: { studio: Studio }) {
   const el = useRef<HTMLDivElement>(null)
   const running = studio.snapshot().playing
@@ -267,6 +285,11 @@ export function Timeline({
   manage: () => void
 }) {
   const { project: p, recording } = studio.snapshot()
+  const lanes = useMemo(() => {
+    const result: Record<Track, Note[]> = { piano: [], guitar: [], bass: [], drums: [] }
+    for (const note of p.notes) result[note.track].push(note)
+    return result
+  }, [p.notes])
   const [drag, setDrag] = useState(false)
   function scrub(e: PointerEvent<HTMLDivElement>) {
     const rect = e.currentTarget.getBoundingClientRect()
@@ -342,7 +365,7 @@ export function Timeline({
               </button>
               <Slider name={labels[t] + ' 볼륨'} value={mix.volume} set={(volume) => set({ volume }, false)} />
             </div>
-            <Roll p={p} t={t} edit={edit} />
+            <Roll notes={lanes[t]} bars={p.bars} quantize={p.quantize} t={t} edit={edit} />
           </div>
         )
       })}

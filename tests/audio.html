@@ -80,6 +80,15 @@
       engine.stop(.2)
     })
     assert(rms(stopped, 0, .15) > .001 && rms(stopped, .3) === 0, 'Stop silences current and queued voices')
+    const rescheduled = await render(engine => {
+      engine.play('bass', 36, .8, .01, .08)
+      engine.click(.4, true)
+      engine.play('bass', 36, .8, .5, .2)
+      engine.play('guitar', 60, .8, .8)
+      engine.cancelSequence(.05)
+    })
+    assert(rms(rescheduled, .06, .1) > .001 && rms(rescheduled, .35, .78) === 0 && rms(rescheduled, .8) > .001,
+      'Rescheduling preserves sounding notes and future live strokes, cancelling queued backing notes')
     const backing = await render(engine => {
       engine.play('drums', 36, .8, .04, undefined, undefined, true)
       engine.click(.19, true, true)

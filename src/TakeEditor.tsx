@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Download, Play, Square, Trash2, Undo2, Volume2, X } from 'lucide-react'
 import { clamp, labels, uid } from './project'
 import { TakeRoll, pitch } from './TakeRoll'
@@ -6,65 +6,11 @@ import { NoteSound } from './SoundPicker'
 import { adjustTiming } from './noteTiming'
 import { drumNames } from './drums'
 import { tint } from './Timeline'
-import { saveProject } from './files'
+import { saveProject } from './projectStore'
 import { writeMidi } from './midi'
-import { reviewPlayback, type LiveTake } from './liveTake'
+import { reviewPlayback } from './liveTake'
 import type { Studio } from './studio'
 import type { Note, Project, Track } from './types'
-
-export function RecordButton({
-  studio,
-  track,
-  take,
-  disabled,
-}: {
-  studio: Studio
-  track: Track
-  take?: LiveTake
-  disabled: boolean
-}) {
-  const [pulse, setPulse] = useState(-4)
-  useLayoutEffect(() => {
-    if (!take) return
-    let frame = 0
-    function paint() {
-      setPulse(Math.max(-4, Math.floor(take!.beat(studio.audioTime()))))
-      frame = requestAnimationFrame(paint)
-    }
-    paint()
-    return () => cancelAnimationFrame(frame)
-  }, [take, studio])
-  const preparing = !!take && pulse < 0
-  const label = !take ? '연주 녹음' : preparing ? '녹음 준비 취소' : '녹음 끝'
-  return (
-    <>
-      <button
-        className="take-button"
-        disabled={disabled}
-        aria-label={label}
-        title={take ? label : '네 박을 센 뒤 연주 녹음'}
-        aria-pressed={!!take}
-        onClick={() => (take ? studio.finishTake() : studio.startTake(track))}
-      >
-        <i />
-        <b>{!take ? '녹음' : preparing ? '취소' : Math.floor(pulse / 4) + 1 + ' · ' + ((pulse % 4) + 1)}</b>
-      </button>
-      {take && pulse < 1 && (
-        <div className="take-guide" role="status">
-          <small>
-            {preparing ? '녹음 준비' : '녹음 중'} · {take.bpm} BPM
-          </small>
-          <strong key={pulse}>{preparing ? -pulse : '시작'}</strong>
-          <div aria-hidden="true">
-            {[0, 1, 2, 3].map((i) => (
-              <i key={i} className={i <= pulse + 4 ? 'lit' : ''} />
-            ))}
-          </div>
-        </div>
-      )}
-    </>
-  )
-}
 
 function download(project: Project) {
   const link = document.createElement('a')
@@ -91,13 +37,19 @@ export function TakeEditor({ studio, review }: { studio: Studio; review: Review 
   const history = useRef<Project[]>([])
   const [revision, reset] = useState(0)
   const changing = useRef(false)
-  const tracks = [...new Set(review.project.notes.map((n) => n.track))]
-  const ordered = p.notes.filter((n) => n.track === track).sort((a, b) => a.start - b.start || b.midi - a.midi)
+  const tracks = useMemo(() => [...new Set(review.project.notes.map((n) => n.track))], [review.project.notes])
+  const ordered = useMemo(
+    () => p.notes.filter((n) => n.track === track).sort((a, b) => a.start - b.start || b.midi - a.midi),
+    [p.notes, track],
+  )
   const index = ordered.findIndex((n) => n.id === id)
   const note = ordered[index]
   const current = playBar ?? bar
   const from = current * 4
-  const visible = ordered.filter((n) => n.start < from + 4 && n.start + n.duration > from)
+  const visible = useMemo(
+    () => ordered.filter((n) => n.start < from + 4 && n.start + n.duration > from),
+    [ordered, from],
+  )
   const modified = p !== review.project
 
   useLayoutEffect(() => {

@@ -148,7 +148,9 @@ export function useVoices({ onPlay, activeNotes, disabled }: PerformProps) {
     return note
   }
   function lit(midi: number) {
-    return activeNotes.includes(midi) || [...voices.values()].some((n) => n.midi === midi)
+    if (activeNotes.includes(midi)) return true
+    for (const note of voices.values()) if (note.midi === midi) return true
+    return false
   }
   return { play, end, allOff, lit, voices }
 }

@@ -1,4 +1,4 @@
-import { Fragment, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
+import { Fragment, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 import { ChevronLeft, ChevronRight, Minus, Plus } from 'lucide-react'
 import { drumNames } from './drums'
 import { clamp, nameOf } from './project'
@@ -48,7 +48,15 @@ export function TakeRoll({
   const gesture = useRef<Drag | null>(null)
   const [preview, setPreview] = useState<Note>()
   const [grid, setGrid] = useState(0.25)
-  const pitches = [...new Set(notes.map((n) => n.midi))].sort((a, b) => b - a)
+  const rows = useMemo(() => {
+    const byPitch = new Map<number, Note[]>()
+    for (const note of notes) {
+      const row = byPitch.get(note.midi)
+      if (row) row.push(note)
+      else byPitch.set(note.midi, [note])
+    }
+    return [...byPitch].sort(([a], [b]) => b - a)
+  }, [notes])
 
   function begin(e: PointerEvent<HTMLButtonElement>, original: Note, action: TimingAction) {
     if (e.button !== 0 || !e.isPrimary || gesture.current || playing || busy) return
@@ -164,7 +172,7 @@ export function TakeRoll({
               ))}
             </div>
           </div>
-          {pitches.map((midi) => (
+          {rows.map(([midi, row]) => (
             <div key={midi} className="take-row">
               <b>{pitch(track, midi)}</b>
               <div
@@ -176,64 +184,62 @@ export function TakeRoll({
                   add(midi, from + (grid ? Math.floor(beat / grid) * grid : beat))
                 }}
               >
-                {notes
-                  .filter((n) => n.midi === midi)
-                  .map((original) => {
-                    const active = original.id === selected?.id
-                    const n = active && preview ? preview : original
-                    const left = Math.max(n.start, from)
-                    const end = n.start + n.duration
-                    const width = Math.min(from + 4, end) - left
-                    if (width <= 0) return null
-                    const x = (left - from) * 25 + '%'
-                    const label = pitch(track, midi) + ' ' + ((n.start % 4) + 1).toFixed(2) + '박'
-                    return (
-                      <Fragment key={n.id}>
-                        <button
-                          className="take-block"
-                          aria-pressed={active}
-                          aria-label={label}
-                          title={label + ' · 좌우로 끌어 이동'}
-                          style={{
-                            left: 'min(' + x + ', calc(100% - 6px))',
-                            width: width * 25 + '%',
-                            opacity: active ? 1 : 0.45 + n.velocity * 0.54,
-                          }}
-                          {...controls(n, 'move')}
-                        />
-                        {active && !playing && (
-                          <>
-                            {n.start >= from && (
-                              <button
-                                className="take-grip left"
-                                aria-label="시작점 조절"
-                                title="시작점 조절"
-                                style={{ '--edge': x } as CSSProperties}
-                                {...controls(n, 'start')}
-                              >
-                                <ChevronLeft size={15} />
-                              </button>
-                            )}
-                            {end <= from + 4 && (
-                              <button
-                                className="take-grip right"
-                                aria-label="끝점 조절"
-                                title="끝점 조절"
-                                style={{ '--edge': (end - from) * 25 + '%' } as CSSProperties}
-                                {...controls(n, 'end')}
-                              >
-                                <ChevronRight size={15} />
-                              </button>
-                            )}
-                          </>
-                        )}
-                      </Fragment>
-                    )
-                  })}
+                {row.map((original) => {
+                  const active = original.id === selected?.id
+                  const n = active && preview ? preview : original
+                  const left = Math.max(n.start, from)
+                  const end = n.start + n.duration
+                  const width = Math.min(from + 4, end) - left
+                  if (width <= 0) return null
+                  const x = (left - from) * 25 + '%'
+                  const label = pitch(track, midi) + ' ' + ((n.start % 4) + 1).toFixed(2) + '박'
+                  return (
+                    <Fragment key={n.id}>
+                      <button
+                        className="take-block"
+                        aria-pressed={active}
+                        aria-label={label}
+                        title={label + ' · 좌우로 끌어 이동'}
+                        style={{
+                          left: 'min(' + x + ', calc(100% - 6px))',
+                          width: width * 25 + '%',
+                          opacity: active ? 1 : 0.45 + n.velocity * 0.54,
+                        }}
+                        {...controls(n, 'move')}
+                      />
+                      {active && !playing && (
+                        <>
+                          {n.start >= from && (
+                            <button
+                              className="take-grip left"
+                              aria-label="시작점 조절"
+                              title="시작점 조절"
+                              style={{ '--edge': x } as CSSProperties}
+                              {...controls(n, 'start')}
+                            >
+                              <ChevronLeft size={15} />
+                            </button>
+                          )}
+                          {end <= from + 4 && (
+                            <button
+                              className="take-grip right"
+                              aria-label="끝점 조절"
+                              title="끝점 조절"
+                              style={{ '--edge': (end - from) * 25 + '%' } as CSSProperties}
+                              {...controls(n, 'end')}
+                            >
+                              <ChevronRight size={15} />
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </Fragment>
+                  )
+                })}
               </div>
             </div>
           ))}
-          {!pitches.length && <p>이 마디에 연주한 음이 없습니다.</p>}
+          {!rows.length && <p>이 마디에 연주한 음이 없습니다.</p>}
           {playing && (
             <div className="take-cursor">
               <i ref={cursor} />

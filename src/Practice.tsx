@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react'
 import type { Studio } from './studio'
+import { lowerBound } from './noteSchedule'
 import { position, type Track } from './types'
 import { labels, nameOf } from './project'
 import { X } from 'lucide-react'
@@ -20,12 +21,15 @@ export function Practice({ track, studio }: { track: Track; studio: Studio }) {
   const pausedBeat = playing ? null : studio.beat
   const cues = useMemo(() => {
     const groups: { start: number; keys: number[] }[] = []
-    for (const n of p.notes.filter((n) => n.track === track).sort((a, b) => position(a, p) - position(b, p))) {
-      const start = position(n, p)
+    const notes = p.notes
+      .filter((n) => n.track === track)
+      .map((n) => ({ start: position(n, p), midi: n.midi }))
+      .sort((a, b) => a.start - b.start)
+    for (const { start, midi } of notes) {
       let group = groups.at(-1)
       if (!group || start - group.start > (track === 'guitar' ? 0.2 : 0.075))
         groups.push((group = { start, keys: [] }))
-      group.keys.push(n.midi)
+      group.keys.push(midi)
     }
     return groups.map((g) => ({
       start: g.start,
@@ -33,15 +37,14 @@ export function Practice({ track, studio }: { track: Track; studio: Studio }) {
         (track === 'guitar' && chord(g.keys)) ||
         g.keys.map((n) => (track === 'drums' && pads[n]) || nameOf(n)).join('+'),
     }))
-  }, [track, p])
+  }, [track, p.notes, p.bars, p.quantize])
   const row = useRef<HTMLDivElement>(null),
     feedback = useRef<HTMLSpanElement>(null)
   useEffect(() => {
     if (!cues.length) return
     const paint = () => {
       const beat = studio.beat
-      let index = cues.findIndex((c) => c.start >= beat - 0.12)
-      if (index < 0) index = 0
+      const index = lowerBound(cues, beat - 0.12)
       Array.from(row.current?.children ?? []).forEach((el, i) => {
         const text = cues[(index + i) % cues.length].label
         if (el.textContent !== text) el.textContent = text

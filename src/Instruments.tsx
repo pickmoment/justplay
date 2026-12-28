@@ -173,14 +173,12 @@ function Piano(props: PerformProps) {
   // The finger stays on its original pad even when a new range takes effect.
   function heldPitch(index: number) {
     const { key, midi } = pads[index]
+    let sounding = props.activeNotes.includes(midi)
     for (const note of voices.values()) {
       if (note.pad?.key === key && !note.sustained) return note.pad.label
+      if (note.midi === midi && (note.sustained || !note.pad)) sounding = true
     }
-    if (
-      props.activeNotes.includes(midi) ||
-      [...voices.values()].some((n) => n.midi === midi && (n.sustained || !n.pad))
-    )
-      return pianoPitch(index)
+    if (sounding) return pianoPitch(index)
   }
   function pad(index: number, extraClass = '') {
     const { key, midi: n } = pads[index]

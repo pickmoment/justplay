@@ -11,7 +11,9 @@
   "scripts": {
     "test": "tsx --test tests/*.test.ts",
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "build:app": "vite build",
+    "build": "npm run typecheck && npm run build:app",
     "preview": "vite preview"
   },
   "type": "module",

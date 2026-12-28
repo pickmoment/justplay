@@ -106,7 +106,8 @@ const drumLevel: Record<number, number> = {
   53: 0.79,
 }
 const pitch = (n: number) => Math.pow(2, n / 12)
-type Voice = { hat: number; start: number; cut: (when: number) => void; loop: boolean }
+type VoiceGroup = 'live' | 'sequence' | 'loop'
+type Voice = { hat: number; start: number; cut: (when: number) => void; group: VoiceGroup }
 
 // Seeded noise keeps the clap and percussion transients identical in a WAV bounce.
 function noiseBuffer(ctx: BaseAudioContext, clap = false) {
@@ -187,7 +188,13 @@ export class Engine {
     return bus
   }
 
-  private trackVoice(source: AudioScheduledSourceNode, gate: GainNode, start: number, hat = 0, loop = false) {
+  private trackVoice(
+    source: AudioScheduledSourceNode,
+    gate: GainNode,
+    start: number,
+    hat: number,
+    group: VoiceGroup,
+  ) {
     let end = Infinity
     const fade = (when: number, decay: number) => {
       if (when >= end) return
@@ -196,7 +203,7 @@ export class Engine {
       end = when <= start ? when : when + 7 * decay
       source.stop(end)
     }
-    const voice = { start, hat, loop, cut: (at: number) => fade(at, 0.003) }
+    const voice = { start, hat, group, cut: (at: number) => fade(at, 0.003) }
     source.onended = () => {
       this.voices.delete(voice)
       this.hats.delete(voice)
@@ -221,12 +228,18 @@ export class Engine {
     this.hats.clear()
   }
 
-  stopLoop(futureOnly = false) {
+  private stopGroup(group: VoiceGroup, futureOnly: boolean, now: number) {
     for (const voice of this.voices)
-      if (voice.loop && (!futureOnly || voice.start >= this.ctx.currentTime)) {
-        voice.cut(this.ctx.currentTime)
+      if (voice.group === group && (!futureOnly || voice.start >= now)) {
+        voice.cut(now)
         this.hats.delete(voice)
       }
+  }
+  stopLoop(futureOnly = false, now = this.ctx.currentTime) {
+    this.stopGroup('loop', futureOnly, now)
+  }
+  cancelSequence(now: number) {
+    this.stopGroup('sequence', true, now)
   }
   click(at: number, accent: boolean, loop = false) {
     const osc = this.ctx.createOscillator()
@@ -238,7 +251,7 @@ export class Engine {
     osc.connect(env).connect(gate).connect(this.master)
     osc.start(at)
     osc.stop(at + 0.05)
-    this.trackVoice(osc, gate, at, 0, loop)
+    this.trackVoice(osc, gate, at, 0, loop ? 'loop' : 'sequence')
   }
 
   play(
@@ -352,7 +365,7 @@ export class Engine {
       gate,
       at,
       drum && (key === 46 || key === 42 || key === 44) ? key : 0,
-      loop,
+      loop ? 'loop' : duration === undefined ? 'live' : 'sequence',
     )
     const release = (when = ctx.currentTime, mode?: 'cancel') => {
       if (when < at || mode === 'cancel') {

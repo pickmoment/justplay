@@ -13,7 +13,8 @@ import {
   Check,
   Play,
 } from 'lucide-react'
-import { readFile, exportFile, listProjects, deleteProject } from './files'
+import { readFile, exportFile } from './files'
+import { listProjects, deleteProject } from './projectStore'
 import { type Track, type Note, type Project, tracks, audible } from './types'
 import { nameOf, labels, colors, clamp, resizeProject, emptyProject, demoProject, uid } from './project'
 import type { Studio } from './studio'

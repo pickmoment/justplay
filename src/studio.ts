@@ -5,9 +5,10 @@ import { loadDrumVolumes, saveDrumVolumes, type DrumVolumes } from './drums'
 import { LiveTake, maxTakeBars } from './liveTake'
 import { loadGuitarSettings } from './guitar'
 import { playback, type Lesson } from './pianoLesson'
-import { type Project, type Note, type Track, type StrikeTiming, position, audible } from './types'
+import { type Project, type Note, type Track, type StrikeTiming, audible } from './types'
+import { NoteSchedule } from './noteSchedule'
 import { clamp, uid, demoProject, emptyProject } from './project'
-import { saveProject, saveCurrent, getCurrent, getProject } from './files'
+import { saveProject, saveCurrent, getCurrent, getProject } from './projectStore'
 
 type State = {
   keyboard: KeyboardSounds
@@ -26,11 +27,11 @@ type State = {
   practice: Track | null
 }
 type Pending = {
-  release: () => void
+  release: (time: number) => void
   note?: Note
   when: number
-  check?: number
-  cancelLoop?: () => void
+  check?: () => void
+  cancelLoop?: (time: number) => void
   endLive?: (time: number) => void
 }
 export class Studio {
@@ -46,6 +47,7 @@ export class Studio {
   private origin = 0
   private offset = 0
   private next = 0
+  private stopBeat = Infinity
   private clock = 0
   private takeClock = 0
   private stopExample?: () => void
@@ -53,6 +55,7 @@ export class Studio {
   private lastSaved = Promise.resolve()
   private firstInTake = true
   private played = new Map<string, number>()
+  private schedule?: NoteSchedule
   private hits = new Map<string, number>()
   result = { correct: 0, total: 0, feedback: '' }
   notify = (message: string) => {
@@ -93,7 +96,7 @@ export class Studio {
     time: this.audioTime,
     play: (n, at) => this.engine!.play('drums', n.midi, n.velocity, at, undefined, n.style, true),
     click: (at, accent) => this.engine!.click(at, accent, true),
-    silence: (futureOnly) => this.engine?.stopLoop(futureOnly),
+    silence: (futureOnly, now) => this.engine?.stopLoop(futureOnly, now),
     save: async (project) => {
       try {
         await saveProject(project)
@@ -145,6 +148,9 @@ export class Studio {
   }
   private get length() {
     return 4 * this.p.bars
+  }
+  private get score() {
+    return (this.schedule ??= new NoteSchedule(this.p.notes, this.p.bars, this.p.quantize))
   }
   private get absolute() {
     return this.s.playing && this.ctx
@@ -257,10 +263,13 @@ export class Studio {
     const engine = this.engine!
     const start = this.audioTime() + 0.04
     const frame = playback(song, (n) => {
-      engine.play(n.track, n.midi, n.velocity, Math.max(start + n.start, this.audioTime()), n.duration, n.style)
+      const at = start + n.start
+      const now = this.audioTime()
+      const remaining = n.duration - Math.max(0, now - at)
+      if (remaining > 0) engine.play(n.track, n.midi, n.velocity, Math.max(at, now), remaining, n.style)
     })
     let previous = ''
-    const timer = window.setInterval(() => {
+    const tick = () => {
       const active = frame(this.audioTime() - start)
       if (!active) {
         window.clearInterval(timer)
@@ -270,7 +279,8 @@ export class Studio {
         previous = active.join()
         show(active)
       }
-    }, 20)
+    }
+    const timer = window.setInterval(tick, 20)
     show([])
     const stop = () => {
       if (this.stopExample !== stop) return
@@ -280,6 +290,7 @@ export class Studio {
       show(null)
     }
     this.stopExample = stop
+    tick()
     return stop
   }
   flush = () => {
@@ -299,6 +310,12 @@ export class Studio {
     return this.lastSaved
   }
   change = (project: Project, remember = true) => {
+    const changed =
+      project.notes !== this.p.notes || project.bars !== this.p.bars || project.quantize !== this.p.quantize
+    if (changed) this.schedule = undefined
+    this.commit(project, remember, changed)
+  }
+  private commit(project: Project, remember: boolean, requeue = false) {
     if (remember) {
       this.past.push(this.p)
       if (this.past.length > 60) this.past.shift()
@@ -309,6 +326,7 @@ export class Studio {
     if (this.s.inStudio && project.mixer !== this.p.mixer) this.engine?.setMixer(project.mixer)
     this.update({ project: { ...project, updated: Date.now() }, save: 'pending' })
     if (rebase || this.offset >= this.length) this.seek(beat % this.length)
+    else if (requeue) this.reschedule()
     window.clearTimeout(this.timer)
     this.timer = window.setTimeout(this.flush, 320)
   }
@@ -334,8 +352,23 @@ export class Studio {
     this.engine?.setMaster(volume)
     this.update({ volume })
   }
-  toggleMetro = () => this.update({ metro: !this.s.metro })
-  toggleLoop = () => this.update({ loop: !this.s.loop })
+  toggleMetro = () => {
+    this.update({ metro: !this.s.metro })
+    this.reschedule()
+  }
+  toggleLoop = () => {
+    this.update({ loop: !this.s.loop })
+    // Finish the current pass even when repeat is disabled after several wraps.
+    this.stopBeat = this.s.loop ? Infinity : (Math.floor(this.absolute / this.length) + 1) * this.length
+    this.reschedule()
+  }
+  private reschedule() {
+    if (!this.s.playing) return
+    const now = this.audioTime()
+    this.engine!.cancelSequence(now)
+    this.next = Math.max(0, (now - this.origin) / this.sec)
+    this.tick()
+  }
   practice = (track: Track | null) => {
     if (this.s.recording) this.endTake()
     this.hits.clear()
@@ -343,22 +376,26 @@ export class Studio {
     this.update({ practice: track })
     if (this.s.playing) this.seek(this.beat)
   }
-  private checkHit(track: Track, midi: number, offset = 0) {
+  private checkHit(track: Track, midi: number, when: number) {
     if (this.s.practice !== track || !this.s.playing) return
     let closest = 0.18,
       match: Note | undefined,
       onset = 0
-    const now = this.absolute + offset
-    for (const n of this.p.notes) {
-      if (n.track !== track || n.midi !== midi) continue
-      const start = position(n, this.p)
-      const at = start + Math.round((now - start) / this.length) * this.length
-      const error = Math.abs(at - now) * this.sec
-      if (at < 0 || error > closest || this.hits.get(n.id) === at) continue
-      closest = error
-      match = n
-      onset = at
-    }
+    const now = (when - this.origin) / this.sec
+    const radius = closest / this.sec
+    this.score.between(
+      now - radius,
+      now + radius,
+      (n, at) => {
+        if (n.track !== track || n.midi !== midi) return
+        const error = Math.abs(at - now) * this.sec
+        if (error > closest || this.hits.get(n.id) === at) return
+        closest = error
+        match = n
+        onset = at
+      },
+      true,
+    )
     this.result.total++
     if (match) {
       this.hits.set(match.id, onset)
@@ -369,24 +406,24 @@ export class Studio {
   private tick = () => {
     if (!this.ctx || !this.engine || !this.s.playing) return
     const now = this.ctx.currentTime
+    if (this.s.practice) {
+      for (const h of this.pending) {
+        if (!h.check || now < h.when) continue
+        h.check()
+        h.check = undefined
+      }
+    }
     const from = Math.max(this.next, (now - this.origin - 0.028) / this.sec)
     const to = (now + 0.085 - this.origin) / this.sec
-    const len = this.length
-    if (!this.s.loop && this.absolute >= len) {
+    if ((now - this.origin) / this.sec >= this.stopBeat) {
       this.stop()
       return
     }
-    const limit = this.s.loop ? to : Math.min(to, len)
-    const queue: { a: number; n: Note }[] = []
-    for (const n of this.p.notes) {
-      if (n.track === this.s.practice) continue
-      const pos = position(n, this.p)
-      const a = pos + len * Math.max(0, Math.ceil((from - pos) / len))
-      if (a < limit && a >= (this.played.get(n.id) ?? 0)) queue.push({ a, n })
-    }
-    queue.sort((x, y) => x.a - y.a)
-    for (const { a, n } of queue)
-      this.engine.play(
+    const limit = Math.min(to, this.stopBeat)
+    const engine = this.engine
+    this.score.between(from, limit, (n, a) => {
+      if (n.track === this.s.practice || a < (this.played.get(n.id) ?? 0)) return
+      engine.play(
         n.track,
         n.midi,
         n.velocity,
@@ -394,6 +431,7 @@ export class Studio {
         n.duration * this.sec,
         n.style,
       )
+    })
     if (this.s.metro)
       for (let i = Math.ceil(from); i < limit; i++)
         this.engine.click(Math.max(now, this.origin + i * this.sec), i % 4 === 0)
@@ -401,14 +439,12 @@ export class Studio {
   }
   active(track: Track) {
     if (!this.s.playing || !audible(this.p.mixer, track) || this.s.practice === track) return []
-    const when = this.absolute
-    const keys: number[] = []
-    for (const n of this.p.notes) {
-      if (n.track !== track || when < (this.played.get(n.id) ?? 0)) continue
-      const elapsed = when - position(n, this.p)
-      if (elapsed >= 0 && elapsed % this.length < (track === 'drums' ? 0.19 : n.duration)) keys.push(n.midi)
-    }
-    return keys
+    return this.score.active(track, this.absolute, this.played)
+  }
+  private resetClock() {
+    this.next = this.offset
+    this.stopBeat = this.s.loop ? Infinity : this.length
+    this.origin = this.audioTime() - this.offset * this.sec
   }
   seek = (beat: number) => {
     this.releaseAll()
@@ -416,15 +452,13 @@ export class Studio {
     this.played.clear()
     this.hits.clear()
     this.offset = clamp(beat, 0, this.length - 0.01)
-    this.next = this.offset
-    if (this.ctx) this.origin = this.ctx.currentTime - this.offset * this.sec
+    this.resetClock()
     this.tick()
     this.update({})
   }
   play = () => {
     if (!this.s.inStudio || !this.ready() || this.s.playing) return
-    this.origin = this.ctx!.currentTime - this.offset * this.sec
-    this.next = this.offset
+    this.resetClock()
     this.update({ playing: true })
     this.tick()
     this.clock = window.setInterval(this.tick, 22)
@@ -464,22 +498,25 @@ export class Studio {
   }
   private finish = (h: Pending) => {
     if (!this.pending.delete(h)) return
-    clearTimeout(h.check)
-    h.cancelLoop?.()
-    h.endLive?.(this.audioTime())
-    h.release()
-    if (h.note && this.ctx) {
-      if (this.ctx.currentTime < h.when) {
-        this.change({ ...this.p, notes: this.p.notes.filter((n) => n.id !== h.note!.id) }, false)
-        this.played.delete(h.note.id)
+    // One timestamp decides both whether the voice sounded and what gets recorded.
+    const now = this.audioTime()
+    if (h.check && now >= h.when) h.check()
+    h.cancelLoop?.(now)
+    h.endLive?.(now)
+    h.release(now)
+    const note = h.note
+    if (note && this.ctx) {
+      if (now < h.when) {
+        this.schedule?.finish(note)
+        this.commit({ ...this.p, notes: this.p.notes.filter((n) => n.id !== note.id) }, false)
+        this.played.delete(note.id)
         return
       }
-      const d =
-        h.note.track === 'drums' ? 0.15 : clamp((this.ctx.currentTime - h.when) / this.sec, 0.06, this.length)
-      this.change(
-        { ...this.p, notes: this.p.notes.map((n) => (n.id === h.note!.id ? { ...n, duration: d } : n)) },
-        false,
-      )
+      if (note.track === 'drums') return
+      const duration = clamp((now - h.when) / this.sec, 0.06, this.length)
+      const finished = { ...note, duration }
+      this.schedule?.finish(note, finished)
+      this.commit({ ...this.p, notes: this.p.notes.map((n) => (n.id === note.id ? finished : n)) }, false)
     }
   }
   releaseAll = () => {
@@ -501,16 +538,18 @@ export class Studio {
     else if (track === 'drums' && !this.s.inStudio)
       h.cancelLoop = this.drumLoop.capture(midi, velocity, when, style)
     if (this.s.practice === track && this.s.playing) {
-      const check = () => this.checkHit(track, midi, (when - this.ctx!.currentTime) / this.sec)
-      if (when > now) h.check = window.setTimeout(check, (when - now) * 1000)
-      else check()
+      // A queued stroke may be cancelled before its audio frame. Score it
+      // once on the next transport tick or on release, using its original time.
+      if (when > now) h.check = () => this.checkHit(track, midi, when)
+      else this.checkHit(track, midi, when)
     }
     if (this.s.recording) {
       const beat = Math.max(0, (when - this.origin) / this.sec)
       const n: Note = { id: uid(), track, midi, velocity, start: beat % this.length, duration: 0.15, style }
       h.note = n
       this.played.set(n.id, beat + 0.4)
-      this.change({ ...this.p, notes: [...this.p.notes, n] }, this.firstInTake)
+      this.schedule?.append(n)
+      this.commit({ ...this.p, notes: [...this.p.notes, n] }, this.firstInTake)
       this.firstInTake = false
     }
     return () => this.finish(h)

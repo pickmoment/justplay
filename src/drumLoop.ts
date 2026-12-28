@@ -1,14 +1,15 @@
 import { emptyProject, uid } from './project'
 import { drumPreferences, saveDrumPreferences } from './drums'
 import { stepOf } from './loopPattern'
-import { position, type Note, type Project } from './types'
+import { NoteSchedule } from './noteSchedule'
+import type { Note, Project } from './types'
 
 type LoopAudio = {
   ready: () => boolean
   time: () => number
   play: (note: Note, when: number) => void
   click: (when: number, accent: boolean) => void
-  silence: (futureOnly?: boolean) => void
+  silence: (futureOnly?: boolean, now?: number) => void
   save: (project: Project) => Promise<void>
 }
 type Layer = { pass: number; notes: Note[] }
@@ -50,6 +51,8 @@ export class DrumLoop {
   private firstReplay = new Map<string, number>()
   private cleared?: Layer[]
   private preview?: LoopPattern
+  private schedule?: NoteSchedule
+  private bins?: number[]
   constructor(private audio: LoopAudio) {}
   snapshot = () => this.state
   subscribe = (listener: () => void) => {
@@ -58,7 +61,12 @@ export class DrumLoop {
       this.listeners.delete(listener)
     }
   }
-  private update(patch: Partial<State>) {
+  private update(patch: Partial<State>, added?: Note) {
+    if (patch.layers || patch.snap !== undefined || patch.bars !== undefined) {
+      this.bins = undefined
+      if (added) this.schedule?.append(added)
+      else this.schedule = undefined
+    }
     this.state = { ...this.state, ...patch }
     this.listeners.forEach((listener) => listener())
   }
@@ -77,8 +85,13 @@ export class DrumLoop {
   get recording() {
     return this.state.open && this.state.armed && !this.preview && !this.state.synced
   }
-  private get notes() {
-    return (this.preview ?? this.state).layers.flatMap((l) => l.notes)
+  private get score() {
+    const { layers, snap } = this.preview ?? this.state
+    return (this.schedule ??= new NoteSchedule(
+      layers.flatMap((l) => l.notes),
+      this.state.bars,
+      snap ? 1 : 0,
+    ))
   }
   get hasNotes() {
     return this.state.layers.length > 0
@@ -135,8 +148,9 @@ export class DrumLoop {
     if (!this.state.metro && !this.audio.ready()) return
     const metro = !this.state.metro
     this.update({ metro })
-    if (metro && !this.state.running) this.startClock(this.audio.time())
-    else if (!metro && !this.state.running) this.stopClock()
+    if (this.state.running) this.reschedule(true)
+    else if (metro) this.startClock(this.audio.time())
+    else this.stopClock()
   }
   listen = () => {
     this.take++
@@ -212,6 +226,7 @@ export class DrumLoop {
       this.currentPass = undefined
     }
     this.preview = pattern
+    this.schedule = this.bins = undefined
     this.reschedule(true)
   }
   audition(note: Note) {
@@ -220,6 +235,7 @@ export class DrumLoop {
   finishEdit(pattern?: LoopPattern) {
     if (!this.preview) return
     this.preview = undefined
+    this.schedule = this.bins = undefined
     if (pattern) {
       const layers = pattern.layers.filter((layer) => layer.notes.length)
       if (!layers.length) {
@@ -234,12 +250,10 @@ export class DrumLoop {
   }
   private reschedule(futureOnly = false) {
     if (this.clock === undefined) return
-    this.audio.silence(futureOnly)
-    this.next = this.absolute(this.audio.time())
+    const now = this.audio.time()
+    this.audio.silence(futureOnly, now)
+    this.next = this.absolute(now)
     this.tick()
-  }
-  private startBeat(note: Note) {
-    return position(note, { bars: this.state.bars, quantize: (this.preview ?? this.state).snap ? 1 : 0 })
   }
   // Newly played hits are monitored live. Only the next pass should echo them.
   capture(midi: number, velocity: number, when: number, style?: string) {
@@ -264,10 +278,10 @@ export class DrumLoop {
     this.currentPass = pass
     this.cleared = undefined
     this.firstReplay.set(note.id, beat + 0.25)
-    this.update({ layers, canRestore: false })
+    this.update({ layers, canRestore: false }, note)
     // A scheduled roll hit may be cancelled on key-up before it sounds.
-    return () => {
-      if (this.audio.time() >= when) return
+    return (now = this.audio.time()) => {
+      if (now >= when) return
       this.firstReplay.delete(note.id)
       const layers = this.state.layers
         .map((l) => ({ ...l, notes: l.notes.filter((n) => n !== note) }))
@@ -307,37 +321,31 @@ export class DrumLoop {
     const now = this.audio.time()
     const from = Math.max(this.next, this.absolute(now - 0.025))
     const to = this.absolute(now + 0.07)
-    const queue: { note: Note; beat: number }[] = []
     if (this.state.running)
-      for (const note of this.notes) {
-        const pos = this.startBeat(note)
-        const beat = pos + this.length * Math.max(0, Math.ceil((from - pos) / this.length))
-        if (beat < to && beat >= (this.firstReplay.get(note.id) ?? 0)) queue.push({ note, beat })
-      }
-    for (const { note, beat } of queue.sort((a, b) => a.beat - b.beat))
-      this.audio.play(note, Math.max(now, this.origin + beat * this.sec))
+      this.score.between(from, to, (note, beat) => {
+        if (beat >= (this.firstReplay.get(note.id) ?? 0))
+          this.audio.play(note, Math.max(now, this.origin + beat * this.sec))
+      })
     if (this.state.metro)
       for (let beat = Math.ceil(from); beat < to; beat++)
         this.audio.click(Math.max(now, this.origin + beat * this.sec), beat % 4 === 0)
     this.next = to
   }
   active() {
-    if (!this.state.open || !this.state.running || this.audio.time() < this.origin) return []
-    const now = this.absolute(this.audio.time())
-    return this.notes
-      .filter((n) => {
-        const elapsed = now - this.startBeat(n)
-        return now >= (this.firstReplay.get(n.id) ?? 0) && elapsed >= 0 && elapsed % this.length < 0.16
-      })
-      .map((n) => n.midi)
+    const time = this.audio.time()
+    if (!this.state.open || !this.state.running || time < this.origin) return []
+    return this.score.active('drums', this.absolute(time), this.firstReplay, 0.16)
   }
   steps() {
+    if (this.bins) return this.bins
+    const { layers, snap } = this.preview ?? this.state
     const bins = Array(this.length * 4).fill(0) as number[]
-    for (const n of this.notes) {
-      const i = stepOf(n, this.state.bars, (this.preview ?? this.state).snap)
-      bins[i] = Math.max(bins[i], n.velocity)
-    }
-    return bins
+    for (const layer of layers)
+      for (const n of layer.notes) {
+        const i = stepOf(n, this.state.bars, snap)
+        bins[i] = Math.max(bins[i], n.velocity)
+      }
+    return (this.bins = bins)
   }
   save = async () => {
     if (!this.hasNotes) return

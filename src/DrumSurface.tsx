@@ -16,6 +16,7 @@ import {
 } from './drums'
 import { useKeys, useTouch, useVoices } from './performance'
 import type { PerformProps, StrikeTiming } from './types'
+import { missedSteps } from './stepTiming'
 
 function DrumIcon({ midi }: { midi: number }) {
   if (midi === 39) return <Hand size={26} strokeWidth={1.5} />
@@ -205,7 +206,7 @@ function useDrums(props: PerformProps, single: boolean, bpm: number, dynamic: bo
     function queue() {
       if (runs.get(owner) !== run || take !== props.drumLoop?.take) return
       const elapsed = props.audioTime() - start
-      count = Math.max(count, Math.ceil((elapsed - 0.02) / interval))
+      count += missedSteps(elapsed - count * interval, interval, 0.02)
       if (count >= limit) return
       if (count * interval - elapsed <= 0.022) {
         const next = drumStrike(pad, count++, bpm, accents.size ? 1 : unaccented)

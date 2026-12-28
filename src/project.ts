@@ -1,4 +1,4 @@
-import { type Mixer, type Note, type Project, type Track, tracks } from './types'
+import { type Mixer, type Project, type Track, tracks } from './types'
 
 export const labels = { piano: '피아노', guitar: '기타', bass: '베이스', drums: '드럼' }
 export const colors = { piano: '#b39afa', guitar: '#ffb665', bass: '#5ed9cd', drums: '#fa8196' }
@@ -72,14 +72,4 @@ export function resizeProject(p: Project, bars: number): Project {
       .filter((n) => n.start < bars * 4)
       .map((n) => (n.duration > bars * 4 ? { ...n, duration: bars * 4 } : n)),
   }
-}
-export function arrange(notes: Note[], track: Track) {
-  const subset = notes.filter((n) => n.track === track)
-  let min = 127,
-    max = 0
-  for (const n of subset) {
-    min = Math.min(n.midi, min)
-    max = Math.max(n.midi, max)
-  }
-  return { subset, min, max }
 }
