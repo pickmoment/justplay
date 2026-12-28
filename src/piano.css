@@ -1,0 +1,812 @@
+.ins:has(.piano-head) {
+  --control: 36px;
+  --range-height: 36px;
+  --range-space: 13px;
+}
+.free-view .ins:has(.piano-head) {
+  --control: 40px;
+  --range-height: 40px;
+  --range-space: 18px;
+}
+.ins .piano-head {
+  justify-content: flex-start;
+  gap: 16px;
+  margin-bottom: var(--range-space);
+}
+.ins .octave-panel .ins-scale {
+  height: 100%;
+  font-size: 13px;
+  margin: 0;
+}
+.ins .piano-duo {
+  grid-template-columns: minmax(0, 1fr);
+}
+.ins .chord-split {
+  grid-template-columns: minmax(0, 45fr) minmax(0, 55fr);
+  column-gap: clamp(8px, 1.8cqw, 26px);
+}
+.duo-chords,
+.duo-melody {
+  display: grid;
+  grid-row: 1/-1;
+  grid-template-rows: subgrid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+}
+.chord-row .duo-melody {
+  grid-row: 1/4;
+}
+.duo-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.duo-heading strong,
+.duo-melody .black-row strong {
+  align-self: center;
+  font-size: 14px;
+  font-weight: 620;
+  white-space: nowrap;
+}
+.duo-melody .black-row strong {
+  padding-right: 6px;
+}
+.chord-split .black-row {
+  grid-template-columns: auto repeat(5, minmax(0, 1fr));
+}
+.ins .piano-duo .chord-hold {
+  background: #2b2b36;
+  border: 1px solid #494754;
+  gap: 7px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  padding: 0 10px;
+  height: 100%;
+  max-height: 44px;
+}
+.ins .chord-row .chord-hold {
+  max-height: none;
+}
+.ins .chord-row .black-row .hand-sharp {
+  display: flex;
+}
+.ins .piano-duo .chord-hold[aria-pressed='true'] {
+  background: var(--ins-tint);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.melody-line,
+.chord-pads {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: clamp(4px, 0.62cqw, 8px);
+}
+.chord-split .chord-pads {
+  grid-row: 2/-1;
+  grid-auto-flow: row;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-rows: subgrid;
+  row-gap: inherit;
+}
+.ins .chord-pads button {
+  background: linear-gradient(#373347, #2d2a3b);
+  border: 1px solid #504965;
+  box-shadow: inset 0 -3px #211d2e;
+  border-radius: 10px;
+  gap: 7px;
+  color: #f3efff;
+}
+.ins .chord-row .chord-pads button:where(:nth-child(-n + 4)),
+.ins .chord-split .chord-pads button:where(:nth-child(n + 5):nth-child(-n + 8)) {
+  background: linear-gradient(#494060, #3b3354);
+  border-color: #6c5d91;
+}
+.ins .chord-pads strong {
+  font-size: clamp(14px, 1.5cqw, 21px);
+}
+.ins .chord-pads kbd {
+  color: #e1d8ff;
+  background: #18132260;
+  border-color: #aba1dc55;
+}
+.free-view .ins .chord-pads button {
+  flex-direction: column;
+}
+.free-view .ins .chord-pads strong {
+  font-size: clamp(15px, 2.1cqw, 26px);
+}
+.chord-pads small {
+  display: none;
+}
+@media (min-height: 735px) {
+  @container (min-width:850px) {
+    .free-view .chord-pads small {
+      display: block;
+      font-size: 11px;
+      opacity: 0.72;
+    }
+  }
+}
+.ins .piano-duo .chord-pads button.ins-lit {
+  color: #241638;
+  background: var(--accent);
+  border-color: #cec1ff;
+  box-shadow:
+    inset 0 -2px #8066c0,
+    0 0 14px #aa93ff30;
+  transform: translateY(2px);
+}
+.ins .chord-pads button.ins-lit kbd {
+  color: inherit;
+  background: #ffffff33;
+}
+@container (max-width:850px) {
+  .ins .piano-head h2,
+  .ins .melody-range-label {
+    display: none;
+  }
+  .ins .piano-head .layout-switch button {
+    padding-inline: 8px;
+  }
+  .ins .piano-duo .chord-hold {
+    padding: 0 4px;
+    gap: 4px;
+    font-size: 12px;
+  }
+  .ins .chord-hold i {
+    display: none;
+  }
+  .ins .melody-line button.scale-pad,
+  .ins .chord-pads button {
+    flex-direction: column;
+    gap: 3px;
+    border-radius: 7px;
+  }
+  .ins .melody-line .scale-pad kbd {
+    font-size: 15px;
+  }
+  .ins .melody-line .scale-pad span {
+    font-size: 11px;
+  }
+  .ins .duo-heading strong,
+  .ins .duo-melody .black-row strong {
+    display: none;
+  }
+  .ins .duo-heading .chord-hold {
+    width: 100%;
+    max-height: none;
+  }
+  .chord-split .black-row {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .ins .chord-split .black-row button.scale-pad {
+    margin: 0;
+    gap: 2px;
+  }
+}
+@container (max-width:660px) {
+  .ins:has(.piano-duo) .range-tip .octave-tip {
+    display: none;
+  }
+  .ins:has(.piano-duo) .ins-tips .range-tip {
+    white-space: nowrap;
+  }
+  .ins .piano-head .layout-switch {
+    width: 100%;
+  }
+  .ins .piano-head .layout-switch button {
+    flex: 1 1 auto;
+    padding-inline: 4px;
+  }
+  .ins .chord-row .chord-hold {
+    flex-direction: column-reverse;
+    gap: 1px;
+    font-size: 10px;
+  }
+  .ins .chord-hold kbd,
+  .ins .chord-pads kbd {
+    background: none;
+    border: 0;
+    font-size: 12px;
+    padding: 0;
+    height: auto;
+  }
+  .ins .octave-panel .ins-scale {
+    font-size: 11px;
+    padding: 0 3px;
+  }
+  .ins .chord-split .chord-pads strong {
+    font-size: clamp(11px, 3.2cqw, 16px);
+    letter-spacing: -0.03em;
+  }
+  .ins .piano-duo .chord-pads small {
+    display: none;
+  }
+}
+@container (max-width:370px) {
+  .ins .chord-split .chord-pads strong {
+    font-size: 10px;
+  }
+  .ins .piano-duo .chord-hold {
+    font-size: 9px;
+  }
+  .ins .piano-duo .melody-line button.scale-pad span,
+  .ins .chord-split .black-row button.scale-pad span {
+    font-size: 10px;
+  }
+}
+@media (pointer: coarse) {
+  .ins .piano-duo kbd {
+    display: none;
+  }
+  .ins .melody-line button.scale-pad span {
+    opacity: 1;
+    font-size: clamp(12px, 3.6cqw, 20px);
+  }
+  .ins .chord-row .black-row button.hand-sharp span {
+    font-size: clamp(11px, 3cqw, 16px);
+  }
+}
+@media (max-height: 560px) and (orientation: landscape) {
+  .free-view .ins .piano-head .layout-switch {
+    width: auto;
+  }
+  .free-view .ins .piano-head .layout-switch svg {
+    display: none;
+  }
+  .free-view .ins .piano-duo .chord-pads button,
+  .free-view .ins .melody-line button.scale-pad {
+    flex-direction: row;
+    gap: 4px;
+  }
+  .free-view .ins .chord-pads strong {
+    font-size: 13px;
+  }
+}
+.piano-actions,
+.layout-switch,
+.range-strip,
+.octave-panel,
+.hold-tip {
+  display: flex;
+  align-items: center;
+}
+.ins .layout-switch {
+  border: 1px solid #3b3c44;
+  border-radius: 10px;
+  padding: 3px;
+  background: #131419;
+  height: var(--control);
+}
+.ins .layout-switch button,
+.ins .piano-actions button,
+.ins .piano-actions .ins-scale {
+  height: var(--control);
+  font-size: 13px;
+  font-weight: 570;
+  padding: 0 13px;
+  border: 1px solid #3b3c45;
+  background: #292a31;
+  border-radius: 9px;
+  gap: 6px;
+  color: #dedee6;
+  white-space: nowrap;
+}
+.ins .layout-switch button {
+  border: 0;
+  border-radius: 7px;
+  height: 100%;
+  color: #b5b6c1;
+  background: none;
+}
+.ins .layout-switch button[aria-pressed='true'] {
+  background: #393842;
+  color: #f7f4ff;
+  box-shadow: 0 1px 3px #0004;
+}
+.ins .layout-switch button[aria-pressed='true'] svg {
+  color: var(--accent);
+}
+.ins .piano-actions {
+  margin-left: auto;
+  gap: 8px;
+}
+.ins .piano-actions button[aria-pressed='true'] {
+  background: var(--ins-tint);
+  border-color: color-mix(in srgb, var(--accent) 60%, #31313b);
+  color: var(--accent);
+}
+.ins .piano-actions .binding-button {
+  padding: 0;
+  width: var(--control);
+}
+.piano-actions b {
+  font:
+    600 18px/1 system-ui,
+    sans-serif;
+}
+.accidental-switch {
+  display: flex;
+}
+.ins .accidental-switch button {
+  width: var(--control);
+  padding: 0;
+  border-radius: 9px 0 0 9px;
+}
+.ins .accidental-switch button + button {
+  border-radius: 0 9px 9px 0;
+  margin-left: -1px;
+}
+.accidental-switch button[aria-pressed='true'] {
+  z-index: 1;
+}
+.octave-panel {
+  height: var(--range-height);
+  margin-bottom: var(--range-space);
+  gap: 16px;
+  color: #bbbcc8;
+  font-size: 13px;
+  font-weight: 540;
+}
+.octave-range {
+  font-variant-numeric: tabular-nums;
+  min-width: 70px;
+  text-align: right;
+}
+.range-strip {
+  flex: 1;
+  height: 100%;
+  gap: 5px;
+  touch-action: none;
+}
+.range-stops {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  width: 100%;
+  height: 100%;
+  gap: 3px;
+  touch-action: none;
+}
+.ins .range-strip button {
+  height: 100%;
+  background: #2a2b32;
+  border: 1px solid #393a43;
+  font-size: 14px;
+  font-weight: 610;
+  font-variant-numeric: tabular-nums;
+  border-radius: 6px;
+  touch-action: none;
+}
+.ins .range-strip > button {
+  width: var(--range-height);
+  flex-shrink: 0;
+  border-radius: 8px;
+}
+.ins .range-stops button[aria-pressed='true'] {
+  color: #241931;
+  background: var(--accent);
+  border-color: var(--accent);
+  box-shadow: inset 0 1px #fff4;
+}
+.hold-tip {
+  gap: 7px;
+}
+span.octave-tip {
+  display: inline-flex;
+  align-items: center;
+  gap: inherit;
+}
+.ins .piano-rows {
+  grid-template-rows: clamp(34px, 16%, 72px) repeat(3, minmax(0, 1fr));
+  gap: 7px;
+  height: clamp(170px, 24svh, 238px);
+}
+.free-view .ins .piano-rows {
+  gap: clamp(8px, 1.15svh, 14px);
+  height: clamp(260px, calc(100svh - 338px), 560px);
+}
+.free-view .ins .ins-piano:where(:not(.piano-rows)) {
+  height: clamp(198px, min(54svh, 39vw), 535px);
+}
+.free-view.focus-view .ins .ins-piano {
+  height: clamp(242px, 57svh, 635px);
+}
+.black-row,
+.piano-line {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 7px;
+}
+.black-row .scale-pad:nth-child(3) {
+  margin-right: min(1.3cqw, 18px);
+}
+.black-row .scale-pad:nth-child(4) {
+  margin-left: min(1.3cqw, 18px);
+}
+.piano-hand {
+  display: contents;
+}
+.middle-keys {
+  display: none;
+}
+@media (pointer: fine) {
+  @container (min-width:740px) {
+    .ins .black-row .hand-sharp {
+      display: none;
+    }
+    .piano-line {
+      grid-template-columns: 1fr clamp(128px, 15cqw, 200px) 1fr;
+    }
+    .piano-hand,
+    .middle-keys {
+      display: grid;
+      grid-template-rows: minmax(0, 1fr);
+      grid-auto-flow: column;
+      grid-auto-columns: minmax(0, 1fr);
+      gap: inherit;
+    }
+  }
+}
+.ins .middle-keys button,
+.ins .hand-sharp {
+  background: #27282f;
+  border: 1px solid #3b3c46;
+  border-radius: 9px;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+  line-height: 1.1;
+  color: #c0c0cc;
+  font-weight: 550;
+  white-space: nowrap;
+}
+.ins .middle-keys kbd,
+.ins .hand-sharp kbd {
+  height: auto;
+  background: none;
+  border: none;
+  color: #eeedf7;
+  font-size: 16px;
+}
+.ins .middle-keys button:active,
+.ins .hand-sharp[aria-pressed='true'] {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--ins-tint);
+}
+.ins .middle-keys button:hover {
+  filter: brightness(1.15);
+}
+.ins button.scale-pad {
+  flex-direction: row;
+  gap: 10px;
+  color: #292831;
+  background: linear-gradient(#fffefa, #f1efeb);
+  border-radius: 9px;
+  box-shadow:
+    inset 0 1px #fff,
+    inset 0 -3px #b6b5bb,
+    inset 0 -4px 0 #fff,
+    0 2px 3px #0009;
+  padding-bottom: 3px;
+}
+.ins button.scale-pad.tonic {
+  background: linear-gradient(#f2eeff, #ded6f7);
+  color: #45346a;
+  box-shadow:
+    inset 0 1px #fff7,
+    inset 0 -3px #afa2d0,
+    inset 0 -4px #fbfaff,
+    0 2px 3px #0009;
+}
+.ins .scale-pad kbd {
+  font:
+    680 17px/1 'Pretendard Variable',
+    system-ui,
+    sans-serif;
+  background: transparent;
+  color: inherit;
+  border: 0;
+  height: auto;
+  min-width: 0;
+  padding: 0;
+}
+.ins .scale-pad span {
+  font-size: 13px;
+  font-weight: 570;
+  opacity: 0.7;
+  font-variant-numeric: tabular-nums;
+}
+.free-view .ins button.scale-pad {
+  flex-direction: column;
+  gap: 6px;
+  padding-bottom: 5px;
+  border-radius: 11px;
+  box-shadow:
+    inset 0 1px #fff,
+    inset 0 -5px #b6b5bb,
+    inset 0 -6px #fff,
+    0 3px 4px #0008;
+}
+.free-view .ins button.scale-pad.tonic {
+  box-shadow:
+    inset 0 1px #fff,
+    inset 0 -5px #afa2d0,
+    inset 0 -6px #fbfaff,
+    0 3px 4px #0008;
+}
+.free-view .ins .scale-pad kbd {
+  font-size: clamp(19px, 2.45svh, 25px);
+}
+.free-view .ins .scale-pad span {
+  font-size: 14px;
+}
+.ins .black-row button.scale-pad {
+  flex-direction: row;
+  gap: 9px;
+  background: linear-gradient(#393943, #202029);
+  color: #faf9ff;
+  border: 1px solid #141419;
+  box-shadow:
+    inset 0 1px #5a5a66,
+    inset 0 -3px #0e0e13,
+    0 2px 3px #0006;
+  padding-bottom: 3px;
+}
+.ins .black-row .scale-pad span {
+  opacity: 0.85;
+}
+.ins .piano-rows button.scale-pad.ins-lit {
+  background: linear-gradient(#d8c9ff, var(--accent));
+  box-shadow:
+    inset 0 -2px #7a64b3,
+    inset 0 1px 4px #56418660,
+    0 0 12px #af90fd63;
+  color: #281944;
+  transform: translateY(3px);
+}
+@media (hover: hover) {
+  .ins .scale-pad:hover {
+    filter: brightness(0.96);
+  }
+  .ins .piano-actions button:hover,
+  .ins .layout-switch button:hover,
+  .ins .range-strip button:enabled:hover {
+    filter: brightness(1.18);
+  }
+}
+@container (max-width:790px) {
+  .ins .piano-head {
+    gap: 9px;
+  }
+  .ins .piano-actions {
+    gap: 5px;
+  }
+  .ins .layout-switch button,
+  .ins .piano-actions button,
+  .ins .piano-actions .ins-scale {
+    font-size: 12px;
+    padding-inline: 8px;
+  }
+  .ins .piano-actions .binding-button {
+    padding: 0;
+  }
+  .hold-tip {
+    display: none;
+  }
+  .black-row,
+  .piano-line {
+    gap: 5px;
+  }
+}
+@container (max-width:640px) {
+  .ins .black-row .hand-sharp,
+  .ins .black-row button.scale-pad {
+    gap: 1px;
+    border-radius: 7px;
+    flex-direction: column;
+    font-size: 10px;
+  }
+  .ins .black-row button.scale-pad kbd,
+  .ins .black-row .hand-sharp kbd {
+    font-size: 13px;
+    height: auto;
+  }
+  .ins .black-row .scale-pad span {
+    font-size: 11px;
+  }
+  .ins .piano-head {
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .ins .piano-actions {
+    flex: 1 0 100%;
+    justify-content: flex-end;
+  }
+  .ins .piano-actions .ins-scale {
+    margin: 0 auto 0 0;
+    max-width: 40%;
+  }
+  .ins .piano-actions button:not(.binding-button) {
+    flex: 1;
+  }
+  .ins .octave-panel {
+    gap: 9px;
+    font-size: 12px;
+  }
+  .ins .octave-range {
+    display: none;
+  }
+  .ins .piano-line button.scale-pad {
+    flex-direction: column;
+    gap: 3px;
+    border-radius: 7px;
+  }
+  .ins .piano-line .scale-pad kbd {
+    font-size: 15px;
+  }
+  .ins .piano-line .scale-pad span {
+    font-size: 11px;
+  }
+}
+@container (max-width:480px) {
+  .ins .octave-panel > span {
+    display: none;
+  }
+  .ins .range-strip {
+    gap: 3px;
+  }
+  .ins .range-stops {
+    gap: 2px;
+  }
+  .ins .range-strip button {
+    font-size: 12px;
+  }
+  .ins .range-strip > button {
+    width: 30px;
+  }
+  .ins .ins-tips .range-tip {
+    gap: 4px;
+    font-size: 11px;
+  }
+  .ins .ins-tips .range-tip em {
+    margin: 0 2px;
+  }
+  .ins .ins-tips .range-tip kbd {
+    padding: 0 3px;
+    min-width: 15px;
+  }
+  .black-row,
+  .piano-line {
+    gap: 4px;
+  }
+}
+@container (max-width:330px) {
+  .ins:has(.piano-head) .ins-tips > svg {
+    display: none;
+  }
+  .ins .ins-tips .range-tip {
+    gap: 3px;
+    flex-wrap: wrap;
+  }
+  .ins .piano-head h2 {
+    font-size: 14px;
+  }
+  .ins .layout-switch button,
+  .ins .piano-actions button,
+  .ins .piano-actions .ins-scale {
+    font-size: 11px;
+    padding-inline: 5px;
+    gap: 4px;
+  }
+  .ins .layout-switch svg {
+    display: none;
+  }
+  .black-row,
+  .piano-line {
+    gap: 3px;
+  }
+  .ins .piano-line .scale-pad span {
+    font-size: 10px;
+  }
+}
+@media (pointer: coarse) {
+  .ins .black-row kbd,
+  .ins .piano-line .scale-pad kbd {
+    display: none;
+  }
+  .ins .black-row button.scale-pad span,
+  .ins .black-row button.hand-sharp span {
+    font-size: clamp(11px, 3.5cqw, 18px);
+  }
+  .ins .piano-line button.scale-pad span {
+    font-size: clamp(12px, 3.6cqw, 20px);
+    opacity: 1;
+  }
+}
+@media (max-width: 760px) {
+  .free-view .ins:has(.piano-head) {
+    --range-space: 12px;
+  }
+  .free-view .ins .ins-piano {
+    height: clamp(245px, calc(100svh - 367px - env(safe-area-inset-bottom)), 485px);
+  }
+  .free-view.focus-view .ins .ins-piano {
+    height: clamp(250px, calc(100svh - 315px - env(safe-area-inset-bottom)), 600px);
+  }
+  .free-view .ins .piano-rows {
+    gap: 8px;
+  }
+}
+@media (max-height: 700px) and (orientation: portrait) {
+  .free-view .ins:has(.piano-head) {
+    --control: 36px;
+    --range-height: 36px;
+    --range-space: 10px;
+  }
+  .free-view .ins .ins-piano {
+    height: clamp(205px, calc(100svh - 330px), 340px);
+  }
+}
+@media (max-height: 560px) and (orientation: landscape) {
+  .free-view .ins .black-row button.scale-pad {
+    flex-direction: row;
+    gap: 4px;
+  }
+  .free-view .ins .black-row button.scale-pad kbd {
+    font-size: 14px;
+  }
+  .ins .middle-keys button {
+    gap: 0;
+    font-size: 10px;
+  }
+  .ins .middle-keys kbd {
+    font-size: 13px;
+    height: auto;
+  }
+  .free-view .ins:has(.piano-head) {
+    --control: 32px;
+    --range-height: 30px;
+    --range-space: 6px;
+  }
+  .free-view .ins .piano-head {
+    gap: 6px;
+  }
+  .free-view .ins .piano-head h2 {
+    display: none;
+  }
+  .free-view .ins .piano-actions {
+    flex: 0 1 auto;
+  }
+  .free-view .ins .piano-actions button {
+    flex: none;
+  }
+  .free-view .ins .piano-actions .ins-scale {
+    margin-left: auto;
+  }
+  .free-view .ins .ins-piano {
+    height: max(115px, calc(100svh - 159px));
+    gap: 5px;
+  }
+  .free-view.focus-view .ins .ins-piano {
+    height: max(150px, calc(100svh - 156px));
+  }
+  .free-view .ins .piano-line button.scale-pad {
+    flex-direction: row;
+    gap: 5px;
+    border-radius: 6px;
+    padding-bottom: 3px;
+  }
+  .free-view .ins .piano-line .scale-pad kbd {
+    font-size: 14px;
+  }
+  .free-view .ins .piano-line .scale-pad span {
+    font-size: 11px;
+  }
+}

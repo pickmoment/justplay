@@ -1,0 +1,316 @@
+.drum-title,
+.loop-strip,
+.loop-transport,
+.loop-tools,
+.loop-display,
+.loop-status {
+  display: flex;
+  align-items: center;
+}
+.drum-title {
+  gap: 14px;
+}
+.ins .loop-switch,
+.ins .loop-strip button,
+.loop-strip select,
+.loop-backing {
+  height: 34px;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #d5d5e0;
+  padding: 0 11px;
+  border: 1px solid #40414b;
+  background: #292a31;
+  border-radius: 9px;
+}
+.ins .loop-switch[aria-pressed='true'],
+.ins .loop-strip button[aria-pressed='true'] {
+  color: var(--accent);
+  background: var(--ins-tint);
+  border-color: #965164;
+}
+.ins:has(.loop-strip) .drum-head {
+  margin-bottom: 10px;
+}
+.loop-strip {
+  gap: 16px;
+  background: #15161b;
+  border: 1px solid var(--line);
+  padding: 9px;
+  border-radius: 13px;
+  margin-bottom: 14px;
+}
+.loop-transport,
+.loop-tools {
+  gap: 6px;
+}
+.ins .loop-tools button {
+  padding: 0 9px;
+}
+.ins .loop-strip .loop-play {
+  background: var(--lime);
+  color: #15151b;
+  border: 0;
+  width: 36px;
+}
+.ins .loop-arm i {
+  height: 9px;
+  width: 9px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.loop-strip select {
+  padding: 0 6px;
+  cursor: pointer;
+}
+.loop-strip select:disabled {
+  color: #c1c2cc;
+  opacity: 1;
+  cursor: default;
+}
+.loop-display {
+  flex: 1;
+  gap: 12px;
+  min-width: 0;
+}
+.loop-status {
+  font-size: 13px;
+  color: #dddde7;
+  gap: 7px;
+  white-space: nowrap;
+}
+.loop-status b {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--accent);
+}
+.loop-meter {
+  position: relative;
+  display: flex;
+  align-items: end;
+  flex: 1;
+  gap: 2px;
+  height: 22px;
+}
+.loop-meter i {
+  flex: 1;
+  background: #393941;
+  height: 50%;
+  border-radius: 2px;
+}
+.loop-meter i:nth-child(4n + 1) {
+  height: 85%;
+  background: #545562;
+}
+.loop-meter i:nth-child(16n + 1) {
+  background: #82828f;
+}
+.loop-meter i.filled {
+  background: var(--accent);
+}
+.loop-head {
+  position: absolute;
+  background: var(--lime);
+  height: calc(100% + 8px);
+  bottom: -4px;
+  width: 3px;
+  border-radius: 3px;
+  box-shadow: 0 0 5px #141516ac;
+}
+.loop-backing {
+  color: #fa8196;
+}
+.free-backing {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+  align-items: center;
+}
+.free-backing .drum-tempo {
+  height: 34px;
+}
+.free-metro {
+  position: relative;
+}
+.free-view .actions .free-metro span {
+  display: flex;
+  position: absolute;
+  right: 0;
+  top: -3px;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  align-items: center;
+  justify-content: center;
+  color: #111215;
+  background: var(--lime);
+  font-size: 11px;
+  font-weight: 700;
+}
+@media (max-width: 410px) {
+  .free-view .brand {
+    font-size: 0;
+    gap: 0;
+  }
+  .free-view .actions {
+    gap: 2px;
+  }
+}
+@media (max-width: 345px) {
+  .free-view .actions .master .slider {
+    width: 32px;
+  }
+  .free-view .actions .icon {
+    width: 28px;
+  }
+}
+.loop-tips .loop-example {
+  margin-left: auto;
+}
+.ins .loop-tips .loop-touch {
+  display: none;
+}
+.free-view .ins:has(.loop-strip) .ins-pads {
+  height: clamp(260px, calc(61svh - 55px), 550px);
+}
+@container (max-width: 1000px) {
+  .loop-tools span,
+  .ins .loop-tips .loop-example {
+    display: none;
+  }
+  .loop-strip {
+    gap: 10px;
+  }
+}
+@container (max-width: 720px) {
+  .loop-strip {
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 6px;
+    margin-bottom: 10px;
+  }
+  .loop-display {
+    order: 3;
+    flex-basis: 100%;
+    padding: 0 4px;
+  }
+  .loop-meter {
+    height: 14px;
+  }
+  .ins .loop-strip button,
+  .loop-strip select {
+    height: 32px;
+    font-size: 12px;
+    padding-inline: 7px;
+  }
+  .loop-transport,
+  .loop-tools {
+    gap: 4px;
+  }
+  .loop-status {
+    font-size: 12px;
+  }
+  .ins .loop-switch {
+    height: 32px;
+  }
+}
+@container (max-width: 480px) {
+  .drum-title {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .ins .loop-tips span,
+  .ins .loop-tips svg {
+    display: none;
+  }
+  .ins .loop-tips .loop-touch {
+    display: flex;
+    margin: 0 auto;
+  }
+  .free-view .ins:has(.loop-strip) .ins-pads {
+    height: clamp(280px, calc(100svh - 382px), 460px);
+  }
+  .free-view .ins:has(.loop-strip) .drum-duo .ins-pad svg {
+    display: none;
+  }
+  .ins .loop-strip .loop-play {
+    width: 30px;
+  }
+  .ins .loop-tools button {
+    width: 30px;
+    padding: 0;
+  }
+  .loop-strip select {
+    padding-inline: 2px;
+  }
+}
+@container (max-width: 332px) {
+  .ins .loop-strip {
+    padding: 5px 3px;
+    gap: 5px 1px;
+  }
+  .loop-tools,
+  .loop-transport {
+    gap: 2px;
+  }
+  .ins .loop-tools button {
+    width: 26px;
+  }
+  .ins .loop-arm i {
+    display: none;
+  }
+}
+@media (max-height: 680px) and (orientation: portrait) {
+  .free-view .ins .loop-tips {
+    display: none;
+  }
+  .free-view .ins:has(.loop-strip) .drum-head {
+    margin-bottom: 5px;
+  }
+  .free-view .deck:has(.loop-strip) {
+    padding-block: 5px;
+  }
+  .free-view .ins:has(.loop-strip) .drum-duo {
+    min-height: 280px;
+  }
+}
+@media (max-height: 560px) and (orientation: landscape) {
+  .free-view .ins .loop-strip {
+    padding: 4px;
+    flex-wrap: nowrap;
+    margin-bottom: 6px;
+    gap: 7px;
+  }
+  .free-view .ins .loop-display {
+    flex: 1;
+    order: 0;
+    gap: 6px;
+  }
+  .free-view .ins .loop-tools span {
+    display: none;
+  }
+  .free-view .ins .loop-tools button {
+    width: 29px;
+    padding: 0;
+  }
+  .free-view .ins .loop-strip button,
+  .free-view .loop-strip select {
+    height: 28px;
+  }
+  .free-view .ins:has(.loop-strip) .drum-head {
+    margin-bottom: 5px;
+  }
+  .free-view .ins:has(.loop-strip) .ins-pads {
+    min-height: 130px;
+    height: max(130px, calc(100svh - 176px));
+  }
+  .free-view .ins .drum-title {
+    width: auto;
+    gap: 8px;
+  }
+  .free-view .ins .loop-switch {
+    height: 30px;
+  }
+}

@@ -1,0 +1,178 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  chromaticKeys,
+  accompaniment,
+  chordRow,
+  melodyKeys,
+  clampOctave,
+  easyKeys,
+  holdKeys,
+  naturalRows,
+  octaveShortcuts,
+  pianoKey,
+  blackKeys,
+  resolveBindings,
+  handShifts,
+  octaves,
+  scaleKeys,
+  scales,
+} from '../src/piano'
+
+test('C major starts on Q, A, Z at C5, C4, C3 and includes the next tonic', () => {
+  const rows = scaleKeys(0, 0)
+  assert.deepEqual(
+    rows.map((row) => row.map((p) => p.key).join('')),
+    ['QWERUIOP', 'ASDFJKL;', 'ZXCVNM,.'],
+  )
+  assert.deepEqual(
+    rows.map((row) => row.map((p) => p.midi)),
+    [
+      [72, 74, 76, 77, 79, 81, 83, 84],
+      [60, 62, 64, 65, 67, 69, 71, 72],
+      [48, 50, 52, 53, 55, 57, 59, 60],
+    ],
+  )
+})
+
+test('all scales retain both index fingers across octave and semitone changes', () => {
+  assert.equal(clampOctave(-4), -3)
+  assert.equal(clampOctave(3), 2)
+  for (const [index, scale] of scales.entries()) {
+    const original = scaleKeys(index, 0)
+    assert.deepEqual(
+      original.map((row) => row[3].key + row[4].key),
+      ['RU', 'FJ', 'VN'],
+    )
+    for (const row of original) {
+      assert.equal(row.length, scale.steps.length + 1)
+      assert.equal(row.at(-1)!.midi - row[0].midi, 12)
+    }
+    for (const octave of octaves) {
+      for (const shift of [-1, 0, 1] as const) {
+        const expected = original.flat().map(({ key, midi }) => ({ key, midi: midi + 12 * octave + shift }))
+        assert.deepEqual(scaleKeys(index, octave, [shift, shift]).flat(), expected)
+        assert.ok(expected.every(({ key, midi }) => key && midi >= 0 && midi <= 127))
+      }
+    }
+  }
+})
+
+test('punctuation plays notes in the grid and switches octaves on the classic keyboard', () => {
+  assert.deepEqual(['Comma', 'Period', 'Slash'].map(pianoKey), octaveShortcuts.keyboard)
+  assert.deepEqual(octaveShortcuts.grid, ['T', 'Y', 'B'])
+  for (const [keys, controls] of [
+    [
+      naturalRows.join('') +
+        blackKeys(0)
+          .map((p) => p.key)
+          .join(''),
+      'TYBGH',
+    ],
+    [chromaticKeys, ',.'],
+    [easyKeys, ',.'],
+  ]) {
+    assert.equal(new Set(keys).size, keys.length)
+    for (const key of keys) {
+      assert.ok(!Object.hasOwn(holdKeys, key))
+      assert.ok(!(controls + '/[]1').includes(key))
+    }
+  }
+})
+
+test('number row plays the five middle black keys and follows octave movement', () => {
+  for (const octave of octaves) {
+    const keys = blackKeys(octave)
+    assert.equal(keys.map((p) => p.key).join(''), '34890')
+    assert.equal([13, 15, 18, 20, 22].map((i) => chromaticKeys[i]).join(''), '34890')
+    assert.deepEqual(
+      keys.map((p) => p.midi),
+      [61, 63, 66, 68, 70].map((n) => n + 12 * octave),
+    )
+    const pads = [...scaleKeys(0, octave).flat(), ...keys]
+    assert.deepEqual(
+      [...'A4J'].map((key) => pads.find((p) => p.key === key)?.midi),
+      [60, 63, 67].map((n) => n + 12 * octave),
+    )
+  }
+})
+
+test('saved octave shortcuts leave all five black keys playable', () => {
+  assert.deepEqual(resolveBindings(['8', '0']), ['5', '7'])
+  assert.deepEqual(resolveBindings(['ArrowDown', '9']), ['ArrowDown', '6'])
+  assert.deepEqual(resolveBindings(['off', 'off']), ['off', 'off'])
+  assert.deepEqual(resolveBindings(['3', '4']), ['AltLeft', 'AltRight'])
+})
+
+test('bottom row plays eight chords with C G Am F under the left hand', () => {
+  assert.equal(chordRow.map((c) => c.key).join(''), 'ZXCVNM,.')
+  assert.deepEqual(
+    chordRow.map((c) => c.name),
+    ['C', 'G', 'Am', 'F', 'Dm', 'Em', 'D', 'E'],
+  )
+  assert.deepEqual(
+    chordRow.slice(0, 4).map((c) => c.notes),
+    [
+      [48, 52, 55],
+      [43, 47, 50],
+      [45, 48, 52],
+      [41, 45, 48],
+    ],
+  )
+  assert.equal(accompaniment.map((c) => c.key).join(''), 'QWERASDFZXCV')
+  for (const { notes } of accompaniment) {
+    assert.ok(notes.length >= 3 && notes.every((n, i) => n < 60 && (!i || n > notes[i - 1])))
+  }
+})
+test('split melody ascends across rows with middle C at J and never conflicts with chord keys', () => {
+  const middle = melodyKeys(0, 0)
+  assert.deepEqual(
+    middle.map((row) => row.map((n) => n.midi)),
+    [
+      [67, 69, 71, 72],
+      [60, 62, 64, 65],
+      [53, 55, 57, 59],
+    ],
+  )
+  for (const i of scales.keys()) {
+    for (const octave of octaves) {
+      const rows = melodyKeys(i, octave, 1)
+      const ascending = [...rows].reverse().flat()
+      assert.equal(rows[1][0].midi, scales[i].root + 12 * octave + 1)
+      assert.ok(
+        ascending.every(({ midi }, j) => midi >= 0 && midi <= 127 && (!j || midi > ascending[j - 1].midi)),
+      )
+      for (const [chords, melody] of [
+        [accompaniment, rows.flat()],
+        [chordRow, scaleKeys(i, octave).slice(0, 2).flat()],
+      ] as const) {
+        const keys = [...chords, ...melody, ...blackKeys(octave)].map((n) => n.key)
+        assert.equal(keys.length, new Set(keys).size)
+        assert.ok(keys.every((k) => !'TYBGH1'.includes(k) && !Object.hasOwn(holdKeys, k)))
+      }
+    }
+  }
+})
+
+test('G and H independently sharpen four left and remaining right notes on every row', () => {
+  for (const i of scales.keys()) {
+    for (const key of ['G', 'H'] as const) {
+      const rows = scaleKeys(i, 0, handShifts({ held: key }, 0))
+      scaleKeys(i, 0).forEach((row, line) =>
+        row.forEach(({ midi }, col) => {
+          const raised = key === 'G' ? col < 4 : col >= 4
+          assert.equal(rows[line][col].midi, midi + Number(raised))
+        }),
+      )
+    }
+  }
+})
+
+test('keyboard, pointer and temporary both-hand modifiers combine without stacking', () => {
+  assert.deepEqual(handShifts({ G: 'G', H: 'H' }, 0), [1, 1])
+  assert.deepEqual(handShifts({ G: 'G', pointer3: 'G' }, -1), [1, -1])
+  assert.deepEqual(handShifts({ pointer2: 'H' }, -1), [-1, 1])
+  assert.deepEqual(handShifts({ G: 'G', '1': '1' }, 0), [1, 1])
+  assert.deepEqual(handShifts({ '1': '1' }, 0), [1, 1])
+  assert.deepEqual(handShifts({}, -1), [-1, -1])
+})

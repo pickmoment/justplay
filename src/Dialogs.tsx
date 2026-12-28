@@ -1,0 +1,763 @@
+import { useEffect, useRef, useState } from 'react'
+import {
+  X,
+  Trash2,
+  FolderOpen,
+  Music2,
+  FileJson,
+  AudioLines,
+  Download,
+  Import,
+  Plus,
+  Copy,
+  Check,
+  Play,
+} from 'lucide-react'
+import { readFile, exportFile, listProjects, deleteProject } from './files'
+import { type Track, type Note, type Project, tracks, audible } from './types'
+import { nameOf, labels, colors, clamp, resizeProject, emptyProject, demoProject, uid } from './project'
+import type { Studio } from './studio'
+import { drumNames as names } from './drums'
+import { Slider } from './Timeline'
+
+const titles = {
+  library: '내 프로젝트',
+  timing: '템포와 마디',
+  snap: '박자 보정',
+  export: '내보내기',
+  help: 'JustPlay 사용법',
+  rename: '프로젝트 이름',
+  new: '새 프로젝트',
+  edit: '노트 편집',
+  manage: '트랙 편집',
+}
+export type Panel = keyof typeof titles
+type Props = {
+  studio: Studio
+  panel: Panel
+  install?: () => void
+  close: () => void
+  note?: Note
+  edit: (note: Note) => void
+  track: Track
+  show: (panel: Panel) => void
+  midi: { connected: boolean; available: boolean; devices: string[]; toggle: () => Promise<void> }
+}
+
+function Library({ studio, close, show }: Props) {
+  const [all, set] = useState<Project[]>([])
+  const [error, fail] = useState('')
+  const [remove, confirm] = useState('')
+  const input = useRef<HTMLInputElement>(null)
+  const current = studio.snapshot().project
+  useEffect(() => {
+    studio
+      .flush()
+      .then(listProjects)
+      .then(set)
+      .catch(() => fail('브라우저 저장소를 열 수 없습니다.'))
+  }, [studio])
+  async function open(p: Project) {
+    await studio.open(p)
+    close()
+  }
+  return (
+    <>
+      <div className="buttons">
+        <button className="primary" onClick={() => show('new')}>
+          <Plus size={16} />새 프로젝트
+        </button>
+        <button onClick={() => input.current?.click()}>
+          <Import size={16} />
+          파일 가져오기
+        </button>
+        <input
+          ref={input}
+          type="file"
+          hidden
+          accept=".json,.mid,.midi"
+          onChange={async (e) => {
+            const f = e.currentTarget.files?.[0]
+            if (!f) return
+            e.currentTarget.value = ''
+            try {
+              await open(await readFile(f))
+            } catch (err) {
+              fail((err as Error).message)
+            }
+          }}
+        />
+      </div>
+      <p>이 브라우저에 자동 저장됩니다. MIDI와 JustPlay JSON 파일을 가져올 수 있어요.</p>
+      {error && <p role="alert">{error}</p>}
+      {all.map((p) => (
+        <div className="item" key={p.id}>
+          <button onClick={() => open(p)}>
+            <FolderOpen size={19} />
+            <span>
+              {p.name}
+              <small>
+                {p.bars}마디 · {p.bpm} BPM · {new Date(p.updated).toLocaleDateString('ko')}
+              </small>
+            </span>
+          </button>
+          {p.id === current.id ? (
+            <Check color="var(--lime)" size={18} />
+          ) : remove === p.id ? (
+            <>
+              <button
+                className="danger"
+                onClick={async () => {
+                  try {
+                    await deleteProject(p.id)
+                    set(await listProjects())
+                  } catch {
+                    fail('삭제에 실패했습니다.')
+                  }
+                }}
+              >
+                삭제
+              </button>
+              <button onClick={() => confirm('')}>취소</button>
+            </>
+          ) : (
+            <button className="icon" aria-label={p.name + ' 삭제'} onClick={() => confirm(p.id)}>
+              <Trash2 size={16} />
+            </button>
+          )}
+        </div>
+      ))}
+      <div className="buttons bottom">
+        <button onClick={() => open({ ...current, id: uid(), name: current.name + ' 복사본' })}>
+          <Copy size={15} />
+          현재 곡 복제
+        </button>
+        <button onClick={() => open(demoProject())}>
+          <Music2 size={15} />
+          예시 곡 추가
+        </button>
+      </div>
+    </>
+  )
+}
+function Export({ studio, close }: Props) {
+  const { project: p, volume } = studio.snapshot()
+  const [busy, set] = useState(false)
+  const [error, fail] = useState('')
+  async function save(format: 'wav' | 'mid' | 'json') {
+    set(true)
+    fail('')
+    try {
+      if (
+        format !== 'json' &&
+        (!p.notes.some((n) => audible(p.mixer, n.track) && p.mixer[n.track].volume && n.velocity) ||
+          (format === 'wav' && !volume))
+      )
+        throw new Error('소리가 나는 트랙이 없습니다. 녹음과 볼륨을 확인하세요.')
+      const data = await exportFile(p, format, volume)
+      const link = document.createElement('a')
+      link.href = URL.createObjectURL(data)
+      link.download = p.name + '.' + format
+      document.body.append(link)
+      link.click()
+      link.remove()
+      setTimeout(() => URL.revokeObjectURL(link.href), 30000)
+      close()
+    } catch (err) {
+      fail((err as Error).message)
+      set(false)
+    }
+  }
+  return (
+    <>
+      <p>
+        {p.name} · {p.bars}마디 · {p.notes.length}개 노트
+      </p>
+      {(
+        [
+          ['wav', AudioLines, 'WAV 오디오', '현재 믹스를 한 번 재생한 스테레오 음원'],
+          ['mid', Music2, 'MIDI', '박자 보정을 적용한 악기별 노트와 볼륨'],
+          ['json', FileJson, 'JustPlay 프로젝트', '원본 노트와 모든 트랙 설정을 보관하는 JSON'],
+        ] as const
+      ).map(([format, Icon, title, desc]) => (
+        <div className="item" key={format}>
+          <button disabled={busy} onClick={() => save(format)}>
+            <Icon size={21} />
+            <span>
+              {title}
+              <small>{desc}</small>
+            </span>
+            <Download size={17} />
+          </button>
+        </div>
+      ))}
+      {busy && <p role="status">파일을 만드는 중입니다…</p>}
+      {error && <p role="alert">{error}</p>}
+    </>
+  )
+}
+function Editor({ studio, note, close }: Props) {
+  const { project: p } = studio.snapshot()
+  const [n, set] = useState(note!)
+  const exists = p.notes.some((k) => k.id === n.id)
+  const change = (patch: Partial<Note>) => set({ ...n, ...patch })
+  const save = () => {
+    studio.change({ ...p, notes: exists ? p.notes.map((k) => (k.id === n.id ? n : k)) : [...p.notes, n] })
+    close()
+  }
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault()
+        save()
+      }}
+    >
+      <div className="buttons">
+        <b style={{ color: colors[n.track] }}>
+          {labels[n.track]} · {exists ? '녹음된 음' : '새 노트'}
+        </b>
+        <button
+          type="button"
+          onClick={() => {
+            const stop = studio.perform(n.track, n.midi, n.velocity, n.style)
+            setTimeout(stop, Math.min(1600, (n.duration * 60000) / p.bpm))
+          }}
+        >
+          <Play size={14} />
+          미리 듣기
+        </button>
+      </div>
+      <label>
+        음높이
+        <select value={n.midi} onChange={(e) => change({ midi: +e.target.value })}>
+          {(n.track === 'drums'
+            ? [...new Set([...Object.keys(names).map(Number), n.midi])]
+            : Array.from({ length: 128 }, (_, i) => i)
+          ).map((m) => (
+            <option key={m} value={m}>
+              {(n.track === 'drums' && names[m]) || nameOf(m)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        시작 마디
+        <input
+          type="number"
+          min={1}
+          max={p.bars}
+          value={Math.floor(n.start / 4) + 1}
+          onChange={(e) => change({ start: (clamp(+e.target.value, 1, p.bars) - 1) * 4 + (n.start % 4) })}
+        />
+      </label>
+      <label>
+        마디 안의 박자
+        <input
+          type="number"
+          required
+          step="any"
+          min="1"
+          max="4.99999"
+          defaultValue={Math.min(4.99999, +((n.start % 4) + 1).toFixed(5))}
+          onChange={(e) =>
+            change({ start: Math.floor(n.start / 4) * 4 + clamp(+e.target.value - 1, 0, 3.99999) })
+          }
+        />
+      </label>
+      {n.track !== 'drums' && (
+        <label>
+          길이 (박)
+          <input
+            type="number"
+            required
+            step="any"
+            min=".01"
+            max={p.bars * 4}
+            defaultValue={clamp(+n.duration.toFixed(4), 0.01, p.bars * 4)}
+            onChange={(e) => change({ duration: clamp(+e.target.value, 0.01, p.bars * 4) })}
+          />
+        </label>
+      )}
+      <label>
+        세기 {Math.round(n.velocity * 100)}%{' '}
+        <Slider name="노트 세기" value={n.velocity} set={(v) => change({ velocity: v })} />
+      </label>
+      <div className="buttons bottom">
+        {exists && (
+          <button
+            className="danger"
+            type="button"
+            onClick={() => {
+              studio.change({ ...p, notes: p.notes.filter((k) => k.id !== n.id) })
+              close()
+            }}
+          >
+            <Trash2 size={15} />
+            노트 삭제
+          </button>
+        )}
+        <button className="primary" type="submit">
+          {exists ? '변경 사항 적용' : '노트 추가'}
+        </button>
+      </div>
+    </form>
+  )
+}
+function Manage({ studio, track, close, edit }: Props) {
+  const { project: p } = studio.snapshot()
+  const [t, set] = useState(track),
+    [shift, transpose] = useState(0)
+  const notes = p.notes.filter((n) => n.track === t).sort((a, b) => a.start - b.start || a.midi - b.midi)
+  const [destination, move] = useState<Track>(track)
+  const change = (notes: Note[]) => {
+    studio.change({ ...p, notes })
+    close()
+  }
+  return (
+    <>
+      <label>
+        트랙
+        <select
+          value={t}
+          onChange={(e) => {
+            const target = e.target.value as Track
+            set(target)
+            move(target)
+            transpose(0)
+          }}
+        >
+          {tracks.map((t) => (
+            <option key={t} value={t}>
+              {labels[t]}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        노트 편집
+        <select
+          value=""
+          onChange={(e) => {
+            const selected = notes.find((n) => n.id === e.target.value)
+            edit(
+              selected ?? {
+                id: uid(),
+                track: t,
+                midi: t === 'drums' ? 36 : t === 'bass' ? 40 : t === 'guitar' ? 52 : 60,
+                start: Math.floor(studio.beat * 4) / 4,
+                duration: t === 'drums' ? 0.15 : 0.5,
+                velocity: 0.75,
+              },
+            )
+          }}
+        >
+          <option disabled value="">
+            노트 {notes.length}개
+          </option>
+          <option value="add">＋ 현재 위치에 추가</option>
+          {notes.map((n) => (
+            <option value={n.id} key={n.id}>
+              {Math.floor(n.start / 4) + 1}마디 · {((n.start % 4) + 1).toFixed(2)}박 · {nameOf(n.midi)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        볼륨 {Math.round(p.mixer[t].volume * 100)}%
+        <Slider
+          name="트랙 볼륨"
+          value={p.mixer[t].volume}
+          set={(volume) =>
+            studio.change({ ...p, mixer: { ...p.mixer, [t]: { ...p.mixer[t], volume } } }, false)
+          }
+        />
+      </label>
+      {t !== 'drums' && (
+        <label>
+          연주 악기
+          <select value={destination} onChange={(e) => move(e.target.value as Track)}>
+            {tracks
+              .filter((k) => k !== 'drums')
+              .map((k) => (
+                <option key={k} value={k}>
+                  {labels[k]}
+                </option>
+              ))}
+          </select>
+        </label>
+      )}
+      {t !== 'drums' && (
+        <label>
+          이조 (반음)
+          <input
+            type="number"
+            min="-24"
+            max="24"
+            value={shift}
+            onChange={(e) => transpose(clamp(Math.round(+e.target.value), -24, 24))}
+          />
+        </label>
+      )}
+      <p>
+        {destination === t
+          ? '타임라인의 노트를 눌러 수정하거나 빈 곳을 눌러 추가하세요. 트랙 비우기는 실행 취소할 수 있어요.'
+          : labels[t] + ' 노트를 ' + labels[destination] + ' 트랙으로 옮깁니다. 기존 노트와 함께 재생됩니다.'}
+      </p>
+      <div className="buttons bottom">
+        <button
+          className="danger"
+          disabled={!notes.length}
+          onClick={() => change(p.notes.filter((n) => n.track !== t))}
+        >
+          트랙 비우기
+        </button>
+        {t !== 'drums' && (
+          <button
+            className="primary"
+            disabled={!notes.length || (!shift && destination === t)}
+            onClick={() =>
+              change(
+                p.notes.map((n) =>
+                  n.track === t
+                    ? {
+                        ...n,
+                        track: destination,
+                        style: destination === t ? n.style : undefined,
+                        midi: clamp(n.midi + shift, 0, 127),
+                      }
+                    : n,
+                ),
+              )
+            }
+          >
+            변경 사항 적용
+          </button>
+        )}
+      </div>
+    </>
+  )
+}
+export function Dialog(props: Props) {
+  const { studio, panel, close, midi } = props
+  const [connectionError, error] = useState(false)
+  const p = studio.snapshot().project
+  const ref = useRef<HTMLDialogElement>(null)
+  const [bpm, tempo] = useState(p.bpm),
+    [bars, length] = useState(p.bars),
+    [snap, adjust] = useState(p.quantize)
+  const [name, set] = useState(panel === 'new' ? '새 프로젝트' : p.name)
+  const [beatTimes, tap] = useState<number[]>([])
+  useEffect(() => {
+    const el = ref.current!
+    el.showModal()
+    return () => el.close()
+  }, [])
+  return (
+    <dialog
+      ref={ref}
+      onCancel={close}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) close()
+      }}
+      aria-labelledby="dialog-title"
+    >
+      <div className="sheet">
+        <div className="sheet-head">
+          <h2 id="dialog-title">{titles[panel]}</h2>
+          <button className="icon" title="닫기" aria-label="닫기" onClick={close}>
+            <X size={21} />
+          </button>
+        </div>
+        {panel === 'library' ? (
+          <Library {...props} />
+        ) : panel === 'export' ? (
+          <Export {...props} />
+        ) : panel === 'manage' ? (
+          <Manage {...props} />
+        ) : panel === 'edit' ? (
+          <Editor {...props} />
+        ) : panel === 'help' ? (
+          <div className="help">
+            <h3>키보드와 터치</h3>
+            <p>
+              패드에 표시된 키로 연주하세요. Shift와 함께 누르면 강하게 소리가 납니다. 터치는 위쪽이 더 강하고,
+              여러 손가락으로 동시에 연주할 수 있어요.
+            </p>
+            {!studio.snapshot().inStudio && (
+              <>
+                <h3>메트로놈</h3>
+                <p>
+                  상단 볼륨 옆 메트로놈을 켜면 네 박자 중 첫 박을 높게 들려줍니다. 드럼은 T로도 켜고 끌 수
+                  있어요. BPM 숫자를 눌러 40~240 사이로 맞추세요. 다른 악기는 메트로놈을 켜면 연주 영역 아래에
+                  BPM이 표시됩니다.
+                </p>
+              </>
+            )}
+            {props.track === 'piano' && (
+              <>
+                <h3>코드 + 멜로디</h3>
+                <p>
+                  아래줄 Z X C V로 C G Am F 코드를 연주하세요. N M , .는 Dm Em D E입니다. 가운데줄과 윗줄은
+                  멜로디에 씁니다. G로 코드 유지를 켜면 손을 떼어도 다음 코드까지 울립니다.
+                </p>
+                <p>
+                  양손 분리를 선택하면 왼손으로 코드 12개를 고르고, 오른손 J K L ; U I O P로 도부터 높은 도까지
+                  연주할 수 있습니다. C 메이저 기준입니다. H와 옥타브 이동은 멜로디에만 적용됩니다.
+                </p>
+                <h3>3단 연주와 건반</h3>
+                <p>
+                  3단 연주에서 양손 검지를 F와 J에 놓고 A S D F → J K L ; 순서로 연주해 보세요. 높은 줄에서는
+                  R과 U, 낮은 줄에서는 V와 N이 검지 자리입니다. Space는 페달입니다.
+                </p>
+                <p>
+                  숫자 3·4와 8·9·0은 중간 옥타브의 검은건반입니다. C 메이저에서 A + 4 + J를 함께 누르면
+                  도·미♭·솔(Cm)이 울립니다. 터치로도 검은건반과 흰건반을 함께 누를 수 있습니다.
+                </p>
+                <p>
+                  G는 왼손, H는 오른손으로 새로 치는 음을 누르는 동안 반음 올립니다. 양손을 올리려면 G와 H를
+                  함께 누르거나 숫자 1을 누르세요. 위쪽 ♭와 ♯는 양손에 고정됩니다. 숫자열 검은건반은 옥타브만
+                  따라갑니다.
+                </p>
+                <p>
+                  T로 한 옥타브 내리고 Y로 올립니다. B를 누르면 기본 옥타브로 돌아옵니다. 건반 배열에서는
+                  쉼표(,), 마침표(.), 슬래시(/)를 같은 순서로 사용하세요. 화면에서는 옥타브 막대를 누르거나
+                  좌우로 쓸어 보세요. 이미 누른 음은 그대로 이어집니다.
+                </p>
+                <p>
+                  잠깐만 바꾸려면 왼쪽 Alt(낮게)나 오른쪽 Alt(높게)를 누른 채 연주하세요. 한영 전환과 겹치면
+                  페달 옆 설정에서 방향키로 바꿀 수 있습니다.
+                </p>
+              </>
+            )}
+            {props.track === 'guitar' && (
+              <>
+                <h3>기타 리듬과 멜로디</h3>
+                <p>
+                  왼손 버튼을 켜면 Q W E R, A S D F, Z X C V 세 줄로 코드 12개를 고릅니다. 오른손으로 J와 K를
+                  눌러 다운·업 스트로크를 치고 L로 아르페지오를 연주하세요. 기본 모드에서는 C V B N으로 추가
+                  코드를 고르고 Z와 X로 다운·업을 칩니다.
+                </p>
+                <p>
+                  스트럼에서는 A S D F로 코드를 고르고 ↓ ↑로 줄을 쓸어 보세요. ←는 가장 낮은 음, →는 높은 세
+                  음입니다. 숫자 1~6은 한 줄씩 울립니다. 원터치에서는 코드를 고르는 즉시 소리가 납니다.
+                </p>
+                <p>
+                  다운·업 키나 화면 버튼을 짧게 누르면 한 번 치고, 누르고 있으면 박자에 맞춰 반복합니다. 7th 옆
+                  연주 설정에서 8비트, 포크, 셔플, 한 방향, 레게, 16비트 펑크, 컨트리 중 리듬을 고르세요. ×는
+                  뮤트, ♩는 베이스음입니다.
+                </p>
+                <p>
+                  스트로크 강약은 세 단계로 조절합니다. 반복 중 Shift를 눌러 강조하거나 다운·업 패드를 누른 채
+                  위로 밀어 강하게, 아래로 밀어 부드럽게 연주하세요.
+                </p>
+                <p>
+                  L이나 아르페지오 버튼을 짧게 누르면 한 음씩 연주하고, 길게 누르면 반복합니다. 도중에 코드를
+                  바꿔도 박자가 이어집니다. 연주 설정에서 패턴과 음 간격을 고르세요.
+                </p>
+                <p>
+                  손가락으로 줄을 빠르게 쓸수록 소리가 커집니다. 컷이나 Space로 울림을 끊고, 누른 채 짧게
+                  연주하세요. 7th 옆 설정에서 코드를 바꾸고 카포로 음높이를 옮길 수 있습니다.
+                </p>
+                <p>
+                  지판에서 같은 줄의 두 프렛을 겹쳐 누르거나 옆으로 밀면 음이 이어집니다. 대괄호 키로 프렛을
+                  옮기고, 9로 키보드가 담당하는 줄을 바꿉니다.
+                </p>
+              </>
+            )}
+            {props.track === 'drums' && (
+              <>
+                <h3>양손으로 드럼 연주하기</h3>
+                {!studio.snapshot().inStudio && (
+                  <>
+                    <p>
+                      루프를 켜고 1·2·4마디 중 길이를 고르세요. 첫 타격부터 반복이 시작됩니다. 메트로놈을 먼저
+                      켜면 클릭에 맞춰 시작할 수 있어요.
+                    </p>
+                    <p>
+                      첫 바퀴에 V를 길게 눌러 하이햇을 채우고 다음 바퀴마다 킥과 스네어를 더해 보세요. B로
+                      쌓기를 끄면 새 타격이 담기지 않습니다. P는 재생과 정지, Z는 마지막 한 겹 또는 비우기
+                      취소입니다.
+                    </p>
+                    <p>
+                      다른 악기를 선택하면 드럼이 반주로 이어집니다. 새로고침 전에 루프의 저장 버튼을 누르면
+                      녹음실의 내 프로젝트에 새 곡으로 남습니다.
+                    </p>
+                  </>
+                )}
+                <p>
+                  왼손 D로 킥, F로 스네어를 치면서 오른손 J로 하이햇을 쳐 보세요. 엄지로 Space를 눌러 킥을 칠
+                  수도 있어요. K로 하이햇을 열고 L로 페달을 밟거나 J로 닫으면 울림이 멎습니다.
+                </p>
+                <p>
+                  V를 누르고 있으면 8분음표 하이햇, N을 누르고 있으면 16분음표 스네어 롤이 이어집니다. 짧게
+                  누르면 한 번씩 칩니다. 녹음실에서는 곡의 템포를 따릅니다.
+                </p>
+                <p>
+                  C는 작은 소리로 치는 고스트 노트, M은 약한 타격을 먼저 넣는 플램입니다. S는 림클릭, X는 강한
+                  림샷입니다. W → E → R로 톰을 내려가며 친 뒤 U로 크래시를 쳐 보세요.
+                </p>
+                <p>한 손 모드에서는 Q W E R과 A S D F로 기본 패드 8개를 연주합니다.</p>
+              </>
+            )}
+            <h3>한 파트씩 녹음하기</h3>
+            <p>
+              상단의 녹음실에서 새 프로젝트를 만들고 빨간 녹음 버튼을 누르세요. 첫 음을 연주하면 시작됩니다.
+              재생 중에 녹음을 켜도 됩니다. 한 번 더 누르면 녹음이 끝나고 연주는 반복됩니다.
+            </p>
+            <h3>합주와 편집</h3>
+            <p>
+              M은 음소거, S는 솔로입니다. 마디 눈금을 누르면 이동합니다. 노트를 눌러 수정하고 빈 곳에 새 음을
+              넣으세요. Ctrl 또는 ⌘ + Z로 한 번의 녹음을 취소합니다.
+            </p>
+            <h3>따라 연주</h3>
+            <p>
+              학사모 버튼으로 선택한 악기의 자동 재생을 끄고 다음 음을 보며 연습하세요. 입력한 음이 기준
+              시점에서 0.18초 이내면 맞은 것으로 셉니다. 녹음을 켜면 연습이 끝납니다.
+            </p>
+            <h3>MIDI 키보드</h3>
+            {midi.available ? (
+              <>
+                <p>
+                  {midi.connected
+                    ? midi.devices.join(', ') || '기기 연결을 기다리고 있습니다.'
+                    : '연결한 기기의 건반과 서스테인 페달로 선택한 악기를 연주할 수 있습니다.'}
+                </p>
+                <div className="buttons">
+                  <button
+                    onClick={() => {
+                      error(false)
+                      midi.toggle().catch(() => error(true))
+                    }}
+                  >
+                    {midi.connected ? 'MIDI 연결 해제' : 'MIDI 키보드 연결'}
+                  </button>
+                </div>
+                {connectionError && (
+                  <p role="alert">연결할 수 없습니다. 브라우저에서 MIDI 기기 권한을 확인하세요.</p>
+                )}
+              </>
+            ) : (
+              <p>이 환경에서는 외부 MIDI 입력을 지원하지 않습니다.</p>
+            )}
+            <h3>설치와 저장</h3>
+            {props.install && (
+              <div className="buttons">
+                <button onClick={props.install}>
+                  <Download size={16} />앱 설치
+                </button>
+              </div>
+            )}
+            <p>
+              브라우저의 앱 설치 또는 홈 화면에 추가를 사용하세요. 음원까지 처음 한 번 내려받으면 오프라인으로
+              연주할 수 있습니다. 곡은 이 기기에 저장되므로 중요한 곡은 JSON으로 백업하세요.
+            </p>
+            <a href="./sounds/LICENSE.txt" target="_blank" rel="noreferrer">
+              악기 샘플 출처와 라이선스 ↗
+            </a>
+          </div>
+        ) : panel === 'snap' ? (
+          <>
+            <label>
+              보정 강도 {Math.round(snap * 100)}%<Slider name="보정 강도" value={snap} set={adjust} />
+            </label>
+            <div className="buttons">
+              {[0, 0.5, 1].map((v) => (
+                <button aria-pressed={snap === v} key={v} onClick={() => adjust(v)}>
+                  {v === 0 ? '원래대로' : v === 1 ? '정확하게' : '부드럽게'}
+                </button>
+              ))}
+            </div>
+            <p>노트 시작을 가까운 16분음표로 옮겨 재생합니다. 원래 연주한 타이밍은 보존됩니다.</p>
+            <button
+              className="primary full"
+              onClick={() => {
+                studio.change({ ...p, quantize: snap })
+                close()
+              }}
+            >
+              적용
+            </button>
+          </>
+        ) : panel === 'timing' ? (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              studio.change({ ...resizeProject(p, bars), bpm })
+              close()
+            }}
+          >
+            <label>
+              템포 (BPM)
+              <input
+                type="number"
+                required
+                min={40}
+                max={240}
+                step=".01"
+                value={bpm || ''}
+                onChange={(e) => tempo(+e.target.value)}
+              />
+            </label>
+            <div className="buttons">
+              {[-5, -1, 1, 5].map((v) => (
+                <button type="button" key={v} onClick={() => tempo(clamp(bpm + v, 40, 240))}>
+                  {v > 0 ? '+' : ''}
+                  {v}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => {
+                  const now = performance.now(),
+                    seq = [...beatTimes.filter((t) => now - t < 4000), now].slice(-5)
+                  tap(seq)
+                  if (seq.length > 1)
+                    tempo(clamp(Math.round((60000 * (seq.length - 1)) / (now - seq[0])), 40, 240))
+                }}
+              >
+                탭 템포
+              </button>
+            </div>
+            <label>
+              마디 수 (4/4)
+              <input
+                type="number"
+                required
+                min={1}
+                max={64}
+                value={bars || ''}
+                onChange={(e) => length(+e.target.value)}
+              />
+            </label>
+            {bars < p.bars && <p role="alert">범위 밖 노트가 삭제됩니다. 실행 취소로 되돌릴 수 있어요.</p>}
+            <button className="primary full">적용</button>
+          </form>
+        ) : (
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault()
+              if (!name.trim()) return
+              if (panel === 'new') await studio.open(emptyProject(name.trim()))
+              else studio.change({ ...p, name: name.trim() })
+              close()
+            }}
+          >
+            <input
+              className="name-field"
+              aria-label="프로젝트 이름"
+              maxLength={64}
+              autoFocus
+              value={name}
+              onFocus={(e) => e.target.select()}
+              onChange={(e) => set(e.target.value)}
+            />
+            {panel === 'new' && <p>현재 곡은 내 프로젝트에 남아 있습니다.</p>}
+            <button disabled={!name.trim()} className="primary full">
+              {panel === 'new' ? '만들기' : '저장'}
+            </button>
+          </form>
+        )}
+      </div>
+    </dialog>
+  )
+}

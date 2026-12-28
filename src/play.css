@@ -1,0 +1,504 @@
+.ins-piano {
+  display: grid;
+  grid-auto-rows: minmax(0, 1fr);
+  gap: 14px;
+}
+.actions button.room-switch {
+  width: auto;
+  padding-inline: 14px;
+  font-weight: 650;
+}
+.free-view .top .wrap {
+  flex-wrap: nowrap;
+}
+.free-view .actions .master {
+  display: flex;
+  align-items: center;
+  order: 0;
+  gap: 7px;
+  border: 0;
+  padding: 0 18px 0 0;
+  border-right: 1px solid var(--line);
+  margin-right: 5px;
+}
+.free-view .master .slider {
+  width: clamp(70px, 9vw, 128px);
+}
+.free-view .actions .expand {
+  margin-right: 9px;
+}
+.free-view main.wrap {
+  padding-top: clamp(18px, 3.4svh, 36px);
+  gap: clamp(16px, 3svh, 32px);
+}
+.free-view .wrap {
+  max-width: calc(100% - env(safe-area-inset-left) - env(safe-area-inset-right) - 16px);
+}
+.free-view .deck {
+  padding: clamp(16px, 2.7svh, 28px) clamp(14px, 2vw, 28px) clamp(14px, 2.2svh, 24px);
+}
+.free-view .ins-header {
+  margin-bottom: clamp(16px, 2.4svh, 25px);
+}
+.free-view .ins-header h2 {
+  font-size: 21px;
+}
+.free-view .ins-options > button,
+.free-view .ins-octave,
+.free-view .ins-techniques,
+.free-view .ins-scale {
+  height: 40px;
+}
+.free-view .ins-options,
+.free-view .ins-scale {
+  font-size: 14px;
+}
+.free-view .ins-octave button {
+  width: 40px;
+}
+.free-view .ins-body {
+  height: clamp(230px, min(45svh, 35vw), 460px);
+}
+.free-view .ins-neck,
+.free-view .ins-pads {
+  height: clamp(300px, 61svh, 610px);
+}
+.free-view .ins-pads {
+  gap: 16px;
+}
+.free-view .ins-pad {
+  flex-direction: column;
+  gap: 14px;
+  font-size: 18px;
+}
+.free-view .ins-pad svg {
+  width: 36px;
+  height: 36px;
+}
+.free-view .ins-pad kbd {
+  position: absolute;
+  top: 14px;
+  left: 10px;
+}
+.free-view .ins-tips {
+  font-size: 14px;
+  margin-top: clamp(14px, 2.4svh, 24px);
+}
+.free-view .ins .ins-key kbd {
+  font-size: 19px;
+  height: 24px;
+}
+.free-view .ins .ins-black kbd {
+  font-size: 16px;
+}
+.free-view .ins-key span {
+  font-size: 14px;
+}
+.free-view .ins button.ins-white {
+  padding-bottom: clamp(21px, 3.7svh, 42px);
+  gap: 8px;
+}
+.free-view .ins button.ins-black {
+  padding-bottom: clamp(16px, 3svh, 30px);
+}
+.free-view .ins .ins-key.ins-lit kbd,
+.free-view .ins .ins-key.ins-lit span {
+  transform: translateY(3px);
+}
+.focus-view main.wrap {
+  padding-top: clamp(12px, 4svh, 60px);
+  width: 96%;
+}
+.focus-view .ins .ins-body {
+  height: clamp(250px, 62svh, 700px);
+}
+.focus-view .deck {
+  padding: 18px;
+}
+.focus-view .actions .icon[aria-label='사용법'] {
+  display: none;
+}
+@media (max-width: 990px) {
+  .free-view .ins-options,
+  .free-view .ins-scale {
+    font-size: 13px;
+  }
+  .free-view .ins-header h2 {
+    font-size: 18px;
+  }
+  .free-view .ins-body {
+    height: clamp(250px, 37vw, 370px);
+  }
+  .free-view .ins-key kbd {
+    font-size: 16px;
+  }
+  .free-view .ins-tips {
+    font-size: 13px;
+  }
+}
+@media (max-width: 760px) {
+  .free-view main.wrap {
+    padding-top: 16px;
+    gap: 14px;
+  }
+  .free-view .ins .ins-key kbd {
+    font-size: 15px;
+  }
+  .free-view .ins .ins-black kbd {
+    font-size: 13px;
+  }
+  .free-view .ins .ins-key span {
+    font-size: 12px;
+  }
+  .free-view .ins .ins-black span {
+    font-size: 10px;
+  }
+  .free-view .ins-tips {
+    font-size: 12px;
+  }
+}
+@media (max-width: 600px) {
+  .free-view main.wrap {
+    padding-bottom: max(8px, env(safe-area-inset-bottom));
+  }
+  .actions button.room-switch {
+    padding: 0 10px;
+    height: 36px;
+  }
+  .studio-view .brand {
+    font-size: 0;
+    gap: 0;
+  }
+  .studio-view .actions {
+    gap: 5px;
+  }
+  .free-view .top .wrap {
+    min-height: 62px;
+  }
+  .free-view .actions {
+    gap: 4px;
+  }
+  .free-view .actions .master {
+    padding-right: 4px;
+    margin: 0;
+    gap: 1px;
+    border: 0;
+  }
+  .free-view .actions .slider {
+    width: clamp(42px, 13vw, 74px);
+  }
+  .free-view .actions .expand {
+    margin-right: 2px;
+  }
+  .free-view .ins-header {
+    margin-bottom: 15px;
+    gap: 10px;
+  }
+  .free-view .ins-header h2 {
+    font-size: 17px;
+  }
+  .free-view .ins-options,
+  .free-view .ins-scale {
+    font-size: 12px;
+  }
+  .free-view .ins-options {
+    flex: 1 0 auto;
+    justify-content: flex-end;
+  }
+  .free-view .ins-options:has(.ins-octave),
+  .free-view .ins-options:has(.ins-techniques) {
+    justify-content: space-between;
+    width: 100%;
+  }
+  .free-view .ins-options > button,
+  .free-view .ins-octave,
+  .free-view .ins-techniques,
+  .free-view .ins-scale {
+    height: 42px;
+  }
+  .free-view .ins-octave button {
+    width: 34px;
+  }
+  .free-view .deck {
+    padding: 15px 12px;
+  }
+  .free-view .ins-body {
+    height: clamp(288px, calc(100svh - 312px - env(safe-area-inset-bottom)), 510px);
+  }
+  .free-view .ins .ins-fret {
+    padding-right: 3px;
+  }
+  .free-view .ins .ins-pad {
+    gap: 9px;
+    font-size: 14px;
+  }
+  .free-view .ins-pad svg {
+    width: 28px;
+    height: 28px;
+  }
+  .free-view .ins-pads {
+    gap: 9px;
+  }
+  .free-view .ins button.ins-white {
+    padding-bottom: 20px;
+    gap: 5px;
+  }
+  .free-view .ins button.ins-black {
+    padding-bottom: 15px;
+  }
+  .free-view .ins-tips {
+    margin-top: 14px;
+  }
+  .focus-view .ins .ins-body {
+    height: clamp(300px, calc(100svh - 265px - env(safe-area-inset-bottom)), 650px);
+  }
+}
+@media (max-width: 600px) and (max-height: 700px) and (orientation: portrait) {
+  .free-view main.wrap {
+    padding-top: 9px;
+    gap: 10px;
+  }
+  .free-view .top .wrap {
+    min-height: 50px;
+    padding: 6px 0;
+  }
+  .free-view .ins-header {
+    gap: 6px;
+    margin-bottom: 10px;
+  }
+  .free-view .ins button.ins-white {
+    padding-bottom: 15px;
+    gap: 2px;
+  }
+  .free-view .ins .ins-key kbd {
+    height: 17px;
+    font-size: 13px;
+  }
+  .free-view .ins-tips {
+    margin-top: 9px;
+  }
+  .free-view .deck {
+    padding-block: 10px;
+  }
+}
+@media (max-width: 365px) {
+  .free-view .brand {
+    font-size: 0;
+    gap: 0;
+  }
+  .free-view .ins-octave button {
+    width: 29px;
+  }
+  .free-view .ins-options {
+    gap: 4px;
+    font-size: 11px;
+  }
+  .free-view .ins-options > button {
+    padding-inline: 5px;
+  }
+  .free-view .ins-tips {
+    font-size: 11px;
+  }
+  .free-view .ins .ins-pad {
+    font-size: 12px;
+  }
+}
+@media (max-height: 560px) and (orientation: landscape) {
+  .free-view .top .wrap {
+    height: 46px;
+    min-height: 0;
+    padding: 4px 0;
+  }
+  .free-view .brand {
+    font-size: 19px;
+  }
+  .free-view .brand img {
+    width: 24px;
+    height: 24px;
+  }
+  .free-view main.wrap {
+    gap: 8px;
+    padding: 7px 0;
+  }
+  .free-view .ins-tips {
+    display: none;
+  }
+  .free-view .deck {
+    padding: 8px 10px;
+  }
+  .free-view .ins-header {
+    margin-bottom: 9px;
+    gap: 5px;
+  }
+  .free-view .ins-header h2 {
+    font-size: 15px;
+  }
+  .free-view .ins .ins-options {
+    width: auto;
+    justify-content: flex-end;
+    flex: 0 0 auto;
+    gap: 5px;
+    font-size: 12px;
+  }
+  .free-view .ins .ins-options > button,
+  .free-view .ins-octave,
+  .free-view .ins-techniques,
+  .free-view .ins-scale {
+    height: 33px;
+    padding-inline: 7px;
+    flex: none;
+  }
+  .free-view .ins-octave {
+    padding: 0;
+  }
+  .free-view .ins-octave button {
+    width: 30px;
+  }
+  .free-view .ins .ins-body {
+    height: max(146px, calc(100svh - 174px));
+  }
+  .free-view.focus-view .ins .ins-body {
+    height: max(154px, calc(100svh - 126px));
+  }
+  .free-view .ins-pads {
+    gap: 8px;
+  }
+  .free-view .ins .ins-pad {
+    font-size: 14px;
+    gap: 6px;
+    flex-direction: row;
+  }
+  .free-view .ins-pad svg {
+    width: 23px;
+    height: 23px;
+  }
+  .free-view .ins-pad kbd {
+    position: static;
+  }
+  .free-view .ins button.ins-white {
+    padding-bottom: 14px;
+    gap: 2px;
+  }
+  .free-view .ins .ins-key kbd {
+    font-size: 13px;
+    height: 16px;
+  }
+  .free-view .ins .ins-key span {
+    font-size: 11px;
+  }
+}
+nav {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  padding: 3px;
+  background: #101115;
+  border: 1px solid #313239;
+  border-radius: 12px;
+}
+.top nav {
+  margin-left: clamp(0px, 4vw - 36px, 38px);
+}
+.choice {
+  height: 36px;
+  padding: 0 16px;
+  font-size: 14px;
+  font-weight: 640;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: #b4b6c2;
+}
+.choice svg {
+  color: var(--accent);
+}
+.choice:hover {
+  background: #ffffff0c;
+  color: white;
+}
+.choice[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--accent) 16%, #1d1e24);
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 40%, #22232b);
+}
+@media (max-width: 1100px) {
+  .choice {
+    padding: 0 9px;
+    font-size: 13px;
+    gap: 5px;
+  }
+  .top nav {
+    margin: 0;
+  }
+}
+@media (max-width: 960px) {
+  .free-view .top .wrap:has(nav) {
+    flex-wrap: wrap;
+    height: auto;
+    gap: 7px;
+    padding: 8px 0;
+  }
+  .top nav {
+    order: 3;
+    width: 100%;
+  }
+  .choice {
+    padding: 0 3px;
+  }
+}
+@media (max-width: 370px) {
+  .choice {
+    gap: 3px;
+    font-size: 12px;
+  }
+  .choice svg {
+    width: 14px;
+  }
+}
+@media (max-height: 560px) and (orientation: landscape) {
+  .free-view .top .wrap:has(nav) {
+    flex-wrap: nowrap;
+    height: 46px;
+    padding: 4px 0;
+  }
+  .top nav {
+    order: 0;
+    width: min(43vw, 370px);
+    padding: 1px;
+    gap: 1px;
+  }
+  .top .choice {
+    height: 32px;
+    font-size: 12px;
+    padding: 0 3px;
+  }
+  .free-view .top .brand {
+    font-size: 0;
+    gap: 0;
+  }
+  .free-view .actions .expand {
+    margin-right: 0;
+  }
+  .free-view .actions {
+    gap: 3px;
+  }
+  .free-view .actions .master {
+    margin: 0;
+    padding: 0;
+    border: none;
+  }
+  .free-view .actions .slider {
+    width: 56px;
+  }
+  .free-view:not(.focus-view) .ins .ins-body:where(:not(.ins-piano)) {
+    height: max(146px, calc(100svh - 126px));
+  }
+}
+@media (max-height: 560px) and (orientation: landscape) and (max-width: 700px) {
+  .top .choice svg,
+  .free-view .top .brand {
+    display: none;
+  }
+  .free-view .top nav {
+    flex: 1;
+  }
+}

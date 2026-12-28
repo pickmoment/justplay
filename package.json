@@ -1,0 +1,35 @@
+{
+  "name": "justplay",
+  "homepage": "https://pickmoment.github.io/justplay/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/pickmoment/justplay.git"
+  },
+  "version": "1.0.0",
+  "description": "JustPlay — offline virtual instruments and a multitrack loop recorder",
+  "private": true,
+  "scripts": {
+    "test": "tsx --test tests/*.test.ts",
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview"
+  },
+  "type": "module",
+  "dependencies": {
+    "@fontsource-variable/pretendard": "^6.0.0",
+    "lucide-react": "^1.96.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^5.2.0",
+    "prettier": "^3.10.3",
+    "tsx": "^4.23.16",
+    "typescript": "5.9",
+    "vite": "^7.3.8",
+    "vite-plugin-pwa": "^2.0.0"
+  }
+}

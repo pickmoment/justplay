@@ -1,0 +1,170 @@
+import { useLayoutEffect, useRef, useState } from 'react'
+import { dynamics, rhythmStep, stroke, type GuitarSettings, type Motion, type RhythmStep } from './guitar'
+import type { PerformProps, StrikeTiming } from './types'
+
+type StrumRun = {
+  owner: string
+  velocity: number
+  timer?: number
+  upcoming?: number
+  queue: () => void
+}
+
+export function useStrumming(
+  props: PerformProps,
+  settings: GuitarSettings,
+  strings: () => number[],
+  spread: number,
+  muted: boolean,
+  strike: (
+    string: number,
+    midi: number,
+    velocity: number,
+    style?: string,
+    off?: () => void,
+    duration?: number,
+  ) => void,
+  damp: (notes: number[]) => void,
+) {
+  const [motion, setMotion] = useState<Motion>()
+  const [holding, setHolding] = useState<Motion>()
+  const [pulse, setPulse] = useState(0)
+  const run = useRef<StrumRun | null>(null)
+  const lastTap = useRef<{ time: number; motion: Motion; light: boolean } | undefined>(undefined)
+  const timers = useRef<number[]>([])
+  const queued = useRef(new Set<() => void>()).current
+  const live = useRef({ spread, muted, strike, damp })
+  useLayoutEffect(() => {
+    live.current = { spread, muted, strike, damp }
+  }, [spread, muted, strike, damp])
+
+  function cancelStroke() {
+    timers.current.forEach(clearTimeout)
+    timers.current = []
+    for (const off of queued) off()
+    queued.clear()
+    setMotion(undefined)
+  }
+  function stop() {
+    clearTimeout(run.current?.timer)
+    run.current = null
+    setHolding(undefined)
+    cancelStroke()
+  }
+  function release(owner: string) {
+    const current = run.current
+    if (!current || current.owner !== owner) return
+    clearTimeout(current.timer)
+    // A tap must finish sweeping the remaining strings of the current stroke.
+    if (current.upcoming !== undefined && current.upcoming > props.audioTime()) cancelStroke()
+    run.current = null
+    setHolding(undefined)
+  }
+  function changeChord() {
+    const current = run.current
+    if (!current) {
+      cancelStroke()
+      return false
+    }
+    // If the next beat is already scheduled, replace it at the same time.
+    if (current.upcoming !== undefined && current.upcoming > props.audioTime()) {
+      clearTimeout(current.timer)
+      cancelStroke()
+      current.queue()
+    }
+    return true
+  }
+
+  function pressure(owner: string, velocity: number) {
+    const current = run.current
+    if (current?.owner === owner) current.velocity = velocity
+  }
+  function accent(pressed: boolean) {
+    const current = run.current
+    if (current && !current.owner.startsWith('touch')) current.velocity = pressed ? 1 : 0.74
+  }
+  function schedule(which: Motion, v: number, timing: StrikeTiming, step?: RhythmStep) {
+    cancelStroke()
+    const notes = strings()
+    const { muted, spread } = live.current
+    const hits = stroke(notes, which, v, spread, step, settings.dynamics)
+    const gap = step?.gap ?? Infinity
+    const style = muted || step?.touch === 'mute' ? 'mute' : undefined
+    for (const hit of hits) {
+      const offset = timing.offset + hit.delay / 1000
+      const off = props.onPlay(notes[hit.string], hit.velocity, style, {
+        group: timing.group,
+        offset,
+      })
+      queued.add(off)
+      const when = (timing.group.start ?? props.audioTime()) + offset
+      const sound = () => {
+        // A browser timeout can run before its corresponding audio frame.
+        const remaining = (when - props.audioTime()) * 1000
+        if (remaining > 0) {
+          timers.current.push(window.setTimeout(sound, Math.max(4, remaining)))
+          return
+        }
+        queued.delete(off)
+        if (!hit.delay) {
+          // Lift the fretting hand on short strokes so the previous bass doesn't mask the upbeat.
+          if (step?.touch === 'chop' || step?.touch === 'mute' || step?.touch === 'brush')
+            live.current.damp(notes.map(() => -1))
+          else if (step?.index) live.current.damp(notes)
+          setPulse(step?.index ?? 0)
+          setMotion(which)
+          timers.current.push(window.setTimeout(() => setMotion(undefined), Math.min(110, gap * 700)))
+        }
+        live.current.strike(hit.string, notes[hit.string], hit.velocity, style, off, hit.duration)
+      }
+      sound()
+    }
+  }
+  function start(which: Motion, v: number, owner?: string) {
+    stop()
+    const group: StrikeTiming['group'] = {}
+    const bpm = props.free ? settings.bpm : props.bpm
+    // Give quick, repeated taps of the same key a lighter return. A deliberate accent wins.
+    const now = props.audioTime()
+    const previous = lastTap.current
+    const light = v < 1 && previous?.motion === which && !previous.light && now - previous.time < 72 / bpm
+    const initial = light ? v * (1 - 0.22 * dynamics[settings.dynamics].depth) : v
+    lastTap.current = which === 'down' || which === 'up' ? { time: now, motion: which, light } : undefined
+    if (!owner || which === 'bass' || which === 'treble') {
+      schedule(which, initial, { group, offset: 0 })
+      return
+    }
+    const first = which
+    const step = (n: number) => rhythmStep(settings.rhythm, n, first, bpm)
+    let index = 1
+    const current: StrumRun = { owner, queue, velocity: v }
+    run.current = current
+    setHolding(first)
+    schedule(first, initial, { group, offset: 0 }, step(0))
+    function queue() {
+      if (run.current !== current || group.start === undefined) return
+      const now = props.audioTime()
+      current.upcoming = undefined
+      const elapsed = now - group.start
+      let next = step(index)
+      while (next.offset < elapsed - 0.025) next = step(++index)
+      const wait = next.offset - elapsed
+      if (wait > 0.028) {
+        current.timer = window.setTimeout(queue, (wait - 0.024) * 1000)
+        return
+      }
+      current.upcoming = group.start + next.offset
+      schedule(next.direction, current.velocity, { group, offset: next.offset }, next)
+      const delay = current.upcoming + next.gap - 0.024 - props.audioTime()
+      current.timer = window.setTimeout(
+        () => {
+          index++
+          queue()
+        },
+        Math.max(0, delay) * 1000,
+      )
+    }
+    queue()
+  }
+  return { motion, holding, pulse, start, release, stop, changeChord, pressure, accent }
+}

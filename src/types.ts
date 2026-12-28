@@ -1,0 +1,44 @@
+import type { DrumLoop } from './drumLoop'
+export const tracks = ['piano', 'guitar', 'bass', 'drums'] as const
+export type Track = (typeof tracks)[number]
+export type Note = {
+  id: string
+  track: Track
+  midi: number
+  start: number
+  duration: number
+  velocity: number
+  style?: string
+}
+export type Mixer = Record<Track, { volume: number; muted: boolean; solo: boolean }>
+export type Project = {
+  id: string
+  name: string
+  bpm: number
+  bars: number
+  notes: Note[]
+  mixer: Mixer
+  quantize: number
+  updated: number
+}
+export type StrikeTiming = { group: { start?: number }; offset: number }
+export type PerformProps = {
+  drumLoop?: DrumLoop
+  backingBpm?: number
+  free: boolean
+  bpm: number
+  audioTime: () => number
+  track: Track
+  onPlay: (midi: number, velocity: number, style?: string, timing?: StrikeTiming) => () => void
+  activeNotes: number[]
+  disabled: boolean
+}
+export const audible = (mixer: Mixer, t: Track) =>
+  !mixer[t].muted && (!tracks.some((k) => mixer[k].solo) || mixer[t].solo)
+export function position(n: Note, p: Pick<Project, 'bars' | 'quantize'>) {
+  // Quantize both strokes of a flam from the grace note's original beat.
+  const gap = n.track === 'drums' && n.style?.startsWith('flam:') ? Number(n.style.slice(5)) : 0
+  const anchor = n.start - (gap > 0 && gap < 0.15 ? gap : 0)
+  const beat = (n.start + (Math.round(anchor * 4) / 4 - anchor) * p.quantize) % (p.bars * 4)
+  return beat < 0 ? beat + p.bars * 4 : beat
+}

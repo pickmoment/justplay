@@ -1,0 +1,171 @@
+.drum-head .ins-techniques button {
+  white-space: nowrap;
+}
+.drum-tempo label {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11px;
+  color: #bdbdc9;
+}
+.drum-tempo input {
+  width: 3.1ch;
+  padding: 0;
+  background: transparent;
+  border: none;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 650;
+  color: #fff;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  appearance: textfield;
+}
+.drum-tempo input::-webkit-inner-spin-button,
+.drum-tempo input::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+.ins .drum-duo {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-rows: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.ins .drum-duo .ins-pad {
+  gap: 7px;
+}
+.drum-duo .ins-pad small {
+  display: block;
+  font-size: 12px;
+  font-weight: 500;
+  margin-top: 4px;
+  color: #c7c6d1;
+}
+.ins .drum-duo .ins-pad.ins-lit small {
+  color: #682e40;
+}
+.ins .drum-duo .ins-pad:nth-child(6n + 3) {
+  margin-right: 5px;
+}
+.ins .drum-duo .ins-pad:nth-child(6n + 4) {
+  margin-left: 5px;
+}
+.ins .drum-duo .ins-pad:nth-child(n + 8):nth-child(-n + 11):not(.ins-lit) {
+  background: linear-gradient(#51414c, #3c343e);
+  border-color: #745261;
+}
+.free-view .ins .drum-duo .ins-pad kbd {
+  top: 9px;
+  left: 5px;
+}
+.ins .drum-tips .drum-touch {
+  margin-left: auto;
+}
+.studio-view .ins .drum-duo .ins-pad {
+  font-size: 14px;
+  gap: 5px;
+  flex-direction: row;
+}
+.studio-view .ins .drum-duo small {
+  font-size: 11px;
+  margin-top: 1px;
+}
+@container (max-width:960px) {
+  .ins .drum-tips .drum-touch {
+    display: none;
+  }
+  .studio-view .ins .drum-duo .ins-pad svg {
+    display: none;
+  }
+}
+@container (max-width:760px) {
+  .free-view .ins .drum-duo .ins-pad {
+    font-size: 14px;
+  }
+  .ins .drum-duo .ins-pad small {
+    font-size: 11px;
+  }
+  .ins .drum-duo .ins-pad:nth-child(n) {
+    margin: 0;
+  }
+  .ins .drum-duo {
+    gap: 7px;
+  }
+  .ins .drum-tips .drum-guide,
+  .ins .drum-tips svg {
+    display: none;
+  }
+  .ins .drum-tips .drum-touch {
+    display: flex;
+    margin: 0;
+  }
+}
+@container (max-width:540px) {
+  .ins .drum-duo {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: repeat(6, minmax(0, 1fr));
+    min-height: 306px;
+  }
+  .free-view .ins .drum-duo .ins-pad {
+    gap: 4px;
+    font-size: 13px;
+    line-height: 1.15;
+  }
+  .free-view .ins .drum-duo .ins-pad svg {
+    width: 23px;
+    height: 23px;
+  }
+  .free-view .ins .drum-duo .ins-pad:has(small) svg {
+    display: none;
+  }
+  .ins .drum-head .ins-options {
+    gap: 4px;
+    justify-content: space-between;
+  }
+  .ins .drum-head .ins-techniques button {
+    padding: 0 8px;
+  }
+  .ins .drum-head .drum-tempo button {
+    width: 28px;
+  }
+}
+@container (max-width:320px) {
+  .ins .drum-head .ins-techniques button {
+    padding: 0 6px;
+  }
+  .ins .drum-head .drum-tempo button {
+    width: 25px;
+  }
+  .ins .drum-head .drum-tempo label {
+    font-size: 10px;
+  }
+  .ins .drum-head .ins-options > button {
+    padding-inline: 4px;
+  }
+}
+@media (max-height: 650px) and (orientation: portrait) {
+  .free-view .ins .drum-duo .ins-pad svg {
+    display: none;
+  }
+}
+@media (max-height: 560px) and (orientation: landscape) {
+  .free-view .ins .drum-duo {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-rows: repeat(3, minmax(0, 1fr));
+    min-height: 146px;
+  }
+  .free-view .ins .drum-duo .ins-pad {
+    gap: 4px;
+    font-size: 13px;
+  }
+  .free-view .ins .drum-duo .ins-pad small {
+    font-size: 10px;
+    margin-top: 1px;
+  }
+  .free-view .ins .drum-duo .ins-pad svg {
+    display: none;
+  }
+  .free-view .ins .drum-head .ins-techniques {
+    padding: 0;
+  }
+}

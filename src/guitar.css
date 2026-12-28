@@ -1,0 +1,700 @@
+﻿.ins:has(.guitar-head) {
+  --control: 36px;
+  --gutter: 12px;
+}
+.free-view .ins:has(.guitar-head) {
+  --control: 40px;
+  --gutter: clamp(12px, 1.5vw, 20px);
+}
+.ins .guitar-head {
+  justify-content: flex-start;
+  gap: 14px;
+}
+.guitar-head .ins-options {
+  margin-left: auto;
+  flex: none;
+}
+.ins .guitar-tips .ins-mobile {
+  display: none;
+}
+.ins .guitar-head .ins-options > * {
+  height: var(--control);
+  margin: 0;
+  font-size: 13px;
+}
+.ins .guitar-head .ins-options button {
+  padding: 0 12px;
+}
+.ins .guitar-head .ins-scale {
+  padding: 0 7px;
+}
+.ins button.chord-hand {
+  height: var(--control);
+  flex: none;
+  padding: 0 11px;
+  border: 1px solid #3b3c45;
+  background: #292a31;
+  border-radius: 9px;
+  color: #dedee6;
+  font-size: 13px;
+  gap: 5px;
+}
+.chord-hand svg {
+  transform: scaleX(-1);
+}
+.ins .chord-hand[aria-pressed='true'] {
+  border-color: #ae743d;
+}
+.ins .chord-hand[aria-pressed='true'],
+.ins .guitar-head .layout-switch button[aria-pressed='true'] {
+  color: var(--accent);
+  background: #493729;
+}
+.ins .rhythm-board,
+.ins .solo-board {
+  display: grid;
+  height: clamp(258px, 33svh, 360px);
+  gap: var(--gutter);
+}
+.free-view .ins :is(.rhythm-board, .solo-board) {
+  height: clamp(330px, calc(100svh - 292px), 610px);
+}
+.rhythm-board {
+  grid-template-areas: 'chords strings' 'chords strokes';
+  grid-template-columns: 39% minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) 22%;
+}
+.ins .rhythm-board .ins-chords {
+  grid-area: chords;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-rows: repeat(3, minmax(0, 1fr));
+  gap: clamp(4px, 0.7cqw, 9px);
+}
+.ins .ins-chords button {
+  position: relative;
+  flex-direction: column;
+  gap: 8px;
+  background: linear-gradient(165deg, #35363f, #282931);
+  box-shadow:
+    inset 0 1px 0 #ffffff10,
+    inset 0 -3px #22232a,
+    0 2px 2px #0004;
+  border-radius: 11px;
+}
+.ins .ins-chords button[aria-pressed='true'] {
+  background: linear-gradient(165deg, #ffd091, #f5a655);
+  box-shadow:
+    inset 0 1px 0 #ffe1c3,
+    inset 0 -3px #bd7330,
+    0 3px 8px #ffba6511;
+}
+.ins .ins-chords strong {
+  font-size: clamp(13px, 1.72cqw, 24px);
+  font-weight: 690;
+  letter-spacing: -0.025em;
+}
+.ins .ins-chords kbd {
+  background: #1e1f26;
+  border-color: #464751;
+}
+.ins .ins-chords [aria-pressed='true'] kbd {
+  background: #7b431522;
+  border-color: #7b431540;
+}
+.ins-strings {
+  grid-area: strings;
+  display: grid;
+  grid-template-rows: repeat(6, minmax(0, 1fr));
+  background: linear-gradient(100deg, #1d1918, #27211c 50%, #1d1918);
+  border: 1px solid #463b33;
+  border-radius: 12px;
+  overflow: hidden;
+}
+.ins .ins-string:not(:last-child) {
+  border-bottom: 1px solid #ffffff0b;
+}
+.ins .ins-string kbd,
+.ins .ins-string b {
+  width: clamp(42px, 5cqw, 72px);
+  font-weight: 580;
+  font-size: clamp(13px, 1.35cqw, 17px);
+}
+.pick-key {
+  font: 600 12px/20px system-ui;
+  min-width: 22px;
+  border: 1px solid #ffffff26;
+  border-radius: 5px;
+  background: #ffffff08;
+  color: #d1c2b2;
+  margin-right: 16px;
+}
+@container (max-width:720px) {
+  .pick-key {
+    display: none;
+  }
+}
+.ins .ins-string b {
+  font-variant-numeric: tabular-nums;
+  color: #fbdbb5;
+}
+.ins .ins-string.silent {
+  opacity: 0.4;
+}
+.ins .ins-string.silent i {
+  height: 1px !important;
+  background: repeating-linear-gradient(90deg, #c8afa0 0 8px, transparent 8px 14px);
+}
+.ins .ins-string.ins-lit {
+  background: linear-gradient(90deg, #ffc48036, #fdbb5e18, #ffc48036);
+}
+.ins .ins-string.ins-lit i {
+  animation:
+    pluck 0.32s ease-out,
+    ring-fade 1.6s ease-out forwards;
+}
+@keyframes ring-fade {
+  to {
+    box-shadow: 0 0 3px #ffae5c44;
+    background: #ffcb8b;
+  }
+}
+@keyframes pluck {
+  0% {
+    transform: translateY(5px);
+  }
+  14% {
+    transform: translateY(-4px);
+  }
+  30% {
+    transform: translateY(3px);
+  }
+  48% {
+    transform: translateY(-2px);
+  }
+  66% {
+    transform: translateY(1.6px);
+  }
+  85% {
+    transform: translateY(-1px);
+  }
+}
+.strokes {
+  grid-area: strokes;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 1.3fr) minmax(0, 0.7fr);
+  gap: 9px;
+}
+.ins .strokes button {
+  background: linear-gradient(#35363e, #2b2b32);
+  border: 1px solid #45454f;
+  border-radius: 10px;
+  box-shadow:
+    inset 0 -3px #22232a,
+    0 2px 3px #06060777;
+  font-size: clamp(14px, 1.42cqw, 18px);
+  font-weight: 640;
+  gap: 8px;
+}
+.ins .strokes button:nth-child(-n + 2) {
+  background: linear-gradient(155deg, #49382c, #392f28);
+  border-color: #725035;
+}
+.ins .strokes svg {
+  color: var(--accent);
+  width: 24px;
+  height: 24px;
+}
+.ins .strokes kbd {
+  background: #11121555;
+  border-color: #ffffff20;
+}
+.ins .strokes button.hit,
+.ins .strokes button:active:not(.held) {
+  background: #ffaa58;
+  color: #362214;
+  transform: translateY(2px);
+  box-shadow: inset 0 -2px #c77026;
+}
+.ins .strokes button.held {
+  border-color: var(--accent);
+}
+.stroke-pattern {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  white-space: nowrap;
+}
+.stroke-pattern b {
+  width: 17px;
+  text-align: center;
+  border-radius: 4px;
+}
+.stroke-pattern .current {
+  color: #2d1a09;
+  background: var(--accent);
+}
+.ins .strokes .hit svg,
+.ins .strokes .hit kbd {
+  color: inherit;
+}
+.ins .strokes .arp-pad {
+  flex-direction: column;
+  gap: 3px;
+  background: linear-gradient(#453b32, #362e27);
+  border-color: #70563b;
+}
+.arp-pad span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.arp-pad small {
+  font-size: 11px;
+  color: #f1be87;
+  font-weight: 540;
+}
+.ins .strokes .arp-pad.hit {
+  background: #ffb665;
+}
+.ins .strokes .arp-pad.hit small {
+  color: inherit;
+}
+.chord-editor .sheet-head {
+  margin-bottom: 10px;
+}
+.chord-editor h3 {
+  font-size: 15px;
+  margin: 10px 0 0;
+  color: #ffc789;
+}
+.chord-editor p {
+  margin: 5px 0 9px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.chord-editor label {
+  margin-block: 7px;
+}
+.chord-editor .buttons {
+  position: sticky;
+  bottom: 0;
+  padding: 10px 0;
+  background: #202128;
+}
+.ins .solo-board {
+  grid-template-rows: 24px repeat(6, minmax(0, 1fr));
+  gap: 5px;
+}
+.solo-row,
+.fret-labels {
+  display: grid;
+  grid-template-columns: 24px repeat(8, minmax(0, 1fr));
+  gap: 5px;
+}
+.solo-row b,
+.fret-labels span {
+  align-self: center;
+  text-align: center;
+  font-size: 13px;
+  color: #b5b5bf;
+  font-weight: 550;
+}
+.solo-row button {
+  background: #302b28;
+  border: 1px solid #4e4238;
+  border-radius: 8px;
+  position: relative;
+  gap: 7px;
+  font-size: 15px;
+}
+.solo-row button::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 1.5px;
+  background: #967759;
+}
+.solo-row button span,
+.solo-row button kbd {
+  position: relative;
+}
+.solo-row button span {
+  background: #302b28;
+  padding: 0 5px;
+}
+.solo-row button.ins-lit {
+  background: #ffb665;
+  color: #23180e;
+}
+.solo-row button.ins-lit span {
+  background: inherit;
+  font-weight: 700;
+}
+.solo-row button.ins-lit::before {
+  background: #804324;
+}
+.chord-slots {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+.chord-slots button {
+  background: #303039;
+  border: 1px solid #41414a;
+  flex-direction: column;
+  border-radius: 7px;
+  height: 50px;
+  gap: 2px;
+  font-weight: 650;
+}
+.chord-slots small {
+  color: #b2b2be;
+}
+.chord-slots [aria-pressed='true'] {
+  border-color: #ffb665;
+  background: #48382a;
+  color: #ffb665 !important;
+}
+@media (hover: hover) {
+  .strokes button:hover,
+  .solo-row button:hover {
+    filter: brightness(1.23);
+  }
+}
+@container (max-width:940px) {
+  .ins .guitar-head:has(.chord-hand) h2 {
+    display: none;
+  }
+  .ins button.chord-hand {
+    padding: 0 8px;
+    font-size: 12px;
+  }
+  .ins .guitar-head {
+    gap: 8px;
+  }
+  .ins .guitar-head .ins-options {
+    gap: 5px;
+  }
+  .ins .guitar-head .ins-options button {
+    padding: 0 8px;
+  }
+  .ins .guitar-head .edit-chords span,
+  .guitar-tips .ins-strong,
+  .strokes kbd {
+    display: none;
+  }
+  .ins .ins-chords button {
+    gap: 3px;
+  }
+}
+@container (max-width:790px) {
+  .ins .guitar-head .layout-switch button {
+    padding: 0 7px;
+  }
+  .ins .guitar-head h2 {
+    display: none;
+  }
+  .ins .guitar-head .ins-options > * {
+    font-size: 12px;
+  }
+  .ins .strokes button {
+    gap: 4px;
+    font-size: 13px;
+  }
+  .ins .strokes svg {
+    width: 18px;
+    height: 18px;
+  }
+  .ins .ins-chords strong {
+    font-size: 14px;
+  }
+}
+@container (max-width:635px) {
+  .ins .guitar-head h2 {
+    display: block;
+  }
+  .ins .guitar-head {
+    justify-content: space-between;
+  }
+  .ins .guitar-head .ins-options {
+    flex: 1 0 100%;
+    justify-content: space-between;
+  }
+  .ins .guitar-head .ins-options > * {
+    flex: 1;
+    padding-inline: 4px;
+    min-width: 0;
+  }
+  .ins .guitar-head .ins-options button {
+    padding: 0 5px;
+    gap: 4px;
+  }
+  .ins .guitar-head .ins-options .edit-chords {
+    flex: 0 0 36px;
+  }
+  .ins .guitar-head .ins-options select {
+    flex: 1.45;
+  }
+  .ins .rhythm-board {
+    grid-template-areas: 'chords' 'strings' 'strokes';
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: clamp(115px, 17svh, 150px) 1fr 54px;
+    gap: 10px;
+    height: 365px;
+  }
+  .ins .rhythm-board .ins-chords {
+    gap: 6px;
+  }
+  .ins .ins-chords button {
+    border-radius: 8px;
+  }
+  .ins .strokes {
+    gap: 5px;
+  }
+  .ins .strokes button {
+    flex-direction: column;
+    gap: 1px;
+    font-size: 12px;
+  }
+  .ins .ins-string kbd,
+  .ins .ins-string b {
+    font-size: 12px;
+  }
+  .ins .guitar-tips .ins-desktop,
+  .ins .guitar-tips > svg,
+  .solo-row kbd {
+    display: none;
+  }
+  .ins .guitar-tips .ins-mobile {
+    display: inline;
+  }
+  .solo-row,
+  .fret-labels {
+    gap: 3px;
+    grid-template-columns: 16px repeat(8, minmax(0, 1fr));
+  }
+  .solo-row button,
+  .fret-labels span {
+    font-size: 11px;
+  }
+  .solo-row button span {
+    padding: 0 1px;
+  }
+}
+@container (max-width:360px) {
+  .stroke-pattern {
+    gap: 1px;
+    font-size: 11px;
+  }
+  .stroke-pattern b {
+    width: 14px;
+  }
+  .ins .guitar-head h2 {
+    font-size: 14px;
+  }
+  .ins .guitar-head .layout-switch button {
+    font-size: 11px;
+    padding-inline: 5px;
+  }
+  .ins .guitar-head .ins-options > * {
+    font-size: 11px;
+  }
+  .ins .ins-chords strong {
+    font-size: 14px;
+  }
+  .solo-row button {
+    font-size: 10px;
+  }
+}
+@media (pointer: coarse) {
+  .pick-key {
+    display: none;
+  }
+  .ins .guitar-tips .ins-mobile {
+    display: inline;
+  }
+  .ins .ins-chords kbd,
+  .ins .strokes kbd,
+  .ins .guitar-tips .ins-desktop,
+  .ins .guitar-tips > svg,
+  .solo-row kbd,
+  .guitar-head .ins-options button[aria-label] {
+    display: none;
+  }
+  .ins .guitar-head .ins-options .edit-chords {
+    display: flex;
+  }
+}
+@media (max-width: 760px) {
+  .free-view .ins :is(.rhythm-board, .solo-board) {
+    height: clamp(348px, calc(100svh - 309px - env(safe-area-inset-bottom)), 620px);
+  }
+  .free-view.focus-view .ins :is(.rhythm-board, .solo-board) {
+    height: clamp(350px, calc(100svh - 268px), 660px);
+  }
+}
+@media (max-height: 560px) and (orientation: landscape) {
+  .free-view.focus-view .ins :is(.rhythm-board, .solo-board) {
+    height: max(146px, calc(100svh - 126px));
+  }
+  .free-view .ins:has(.guitar-head) {
+    --control: 31px;
+    --gutter: 6px;
+  }
+  .free-view .ins .guitar-head {
+    justify-content: flex-start;
+    gap: 4px;
+    margin-bottom: 7px;
+  }
+  .free-view .ins .guitar-head h2,
+  .free-view .ins .guitar-head .edit-chords span {
+    display: none;
+  }
+  .free-view .ins .guitar-head .ins-options {
+    flex: 0 1 auto;
+    gap: 4px;
+  }
+  .free-view .ins .guitar-head .ins-options > * {
+    flex: none;
+    height: 31px;
+    padding: 0 5px;
+    font-size: 11px;
+  }
+  .free-view .ins .guitar-head .layout-switch button {
+    font-size: 11px;
+    padding: 0 6px;
+  }
+  .free-view .ins .rhythm-board {
+    grid-template-areas: 'chords strings' 'chords strokes';
+    grid-template-columns: 37% minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) 19%;
+    gap: 8px;
+  }
+  .free-view .ins .rhythm-board .ins-chords {
+    gap: 4px;
+  }
+  .free-view .ins .ins-chords button {
+    gap: 2px;
+  }
+  .free-view .ins .strokes button {
+    flex-direction: row;
+    font-size: 12px;
+  }
+  .free-view .ins .ins-chords strong {
+    font-size: clamp(11px, 1.9cqw, 14px);
+  }
+  .free-view .ins .solo-board {
+    gap: 2px;
+    grid-template-rows: 18px repeat(6, minmax(0, 1fr));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ins .ins-string.ins-lit i {
+    animation: none;
+  }
+}
+@container (min-width:721px) {
+  .ins .rhythm-board .strokes button {
+    gap: 4px;
+    font-size: clamp(12px, 1.23cqw, 17px);
+  }
+}
+@media (min-height: 561px), (orientation: portrait) {
+  @container (max-width:635px) {
+    .ins .rhythm-board.left-hand {
+      grid-template-areas: 'chords strings' 'strokes strokes';
+      grid-template-columns: 40% minmax(0, 1fr);
+      grid-template-rows: 1fr 54px;
+      column-gap: 7px;
+    }
+    .ins .rhythm-board.left-hand .ins-chords {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-rows: repeat(6, minmax(0, 1fr));
+      gap: 5px;
+    }
+    .ins .left-hand .ins-chords strong {
+      font-size: clamp(12px, 4.4cqw, 17px);
+    }
+    .ins .left-hand .ins-string kbd {
+      width: 26px;
+    }
+    .ins .left-hand .ins-string b {
+      width: 36px;
+    }
+  }
+}
+@media (max-height: 560px) and (orientation: landscape) {
+  .ins button.chord-hand {
+    padding: 0 4px;
+    font-size: 11px;
+  }
+  .ins .chord-hand svg {
+    display: none;
+  }
+}
+@container (max-width:1130px) {
+  .ins .strokes button:not(.arp-pad) kbd {
+    display: none;
+  }
+  .ins .strokes button {
+    gap: 3px;
+    font-size: 13px;
+  }
+  .ins .strokes svg {
+    width: 18px;
+    height: 18px;
+  }
+}
+@container (max-width:870px) {
+  .ins .strokes .arp-pad {
+    font-size: 12px;
+  }
+  .ins .strokes .arp-pad kbd {
+    display: none;
+  }
+  .ins .strokes {
+    gap: 4px;
+  }
+}
+@container (max-width:400px) {
+  .ins .strokes {
+    grid-template-columns: 1fr 1fr 1.2fr 1.2fr 1.55fr 0.9fr;
+    gap: 3px;
+  }
+  .ins .strokes button,
+  .ins .strokes .arp-pad {
+    font-size: clamp(10px, 3.4cqw, 12px);
+  }
+  .ins .strokes .arp-pad small {
+    font-size: 9px;
+  }
+}
+@media (max-height: 560px) and (orientation: landscape) {
+  .free-view .ins .strokes .arp-pad {
+    flex-direction: column;
+    gap: 0;
+    font-size: 11px;
+  }
+  .free-view .ins .strokes .arp-pad small {
+    font-size: 9px;
+  }
+  .free-view .ins .strokes button {
+    font-size: 11px;
+    gap: 2px;
+  }
+  .free-view .ins .strokes {
+    gap: 4px;
+  }
+}
+@media (max-height: 560px) and (orientation: landscape) and (max-width: 640px) {
+  .free-view .ins .strokes button:not(.arp-pad) {
+    flex-direction: column;
+    gap: 0;
+  }
+  .free-view .ins .strokes svg {
+    width: 15px;
+    height: 15px;
+  }
+}

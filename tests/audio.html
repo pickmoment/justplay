@@ -1,0 +1,123 @@
+﻿<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>JustPlay audio tests</title>
+<h1>JustPlay Web Audio checks</h1>
+<pre id="results">Running…</pre>
+<script type="module">
+  // Open /tests/audio.html on the Vite development server. No speaker output.
+  import { Engine, preloadSamples } from '../src/audio.ts'
+  import { demoProject } from '../src/project.ts'
+
+  const results = document.querySelector('#results')
+  const rate = 44100
+
+  function assert(condition, message) {
+    if (!condition) throw new Error(message)
+    results.textContent += '\nPASS ' + message
+  }
+
+  async function render(schedule, seconds = 1) {
+    const context = new OfflineAudioContext(2, Math.ceil(rate * seconds), rate)
+    const engine = new Engine(context)
+    schedule(engine)
+    const audio = await context.startRendering()
+    return audio.getChannelData(0)
+  }
+
+  function rms(samples, from = 0, until = samples.length / rate) {
+    const segment = samples.subarray(from * rate, until * rate)
+    return Math.sqrt(segment.reduce((sum, value) => sum + value * value, 0) / segment.length)
+  }
+
+  async function checkAudio() {
+    const play = (track, midi, velocity = .8, style) =>
+      render(engine => engine.play(track, midi, velocity, .02, .8, style))
+    assert(rms(await play('piano', 60)) > .001, 'Notes sound during sample loading')
+    await preloadSamples()
+    assert(true, 'All local recordings decode')
+    for (const [track, keys] of Object.entries({
+      piano: [24, 60, 73, 108], guitar: Array.from({length:35},(_,i)=>40+i), bass: [28, 41, 52],
+      drums: [36, 37, 38, 39, 40, 42, 44, 45, 46, 47, 49, 50, 51, 53]
+    })) {
+      for (const note of keys) {
+        const audio = await play(track, note)
+        assert(rms(audio, 0, .019) === 0 && rms(audio, .02, .04) > .001, track + ' ' + note + ' starts on cue')
+      }
+    }
+    const loud = await play('piano', 60, .95)
+    for (const key of [38,42]){
+      const strengths = key===38 ? [.25,.48,.74,1] : [.48,.74,1]
+      let last = 0
+      for(const velocity of strengths){
+        const current = rms(await play('drums',key,velocity),.02,.12)
+        assert(current > last, 'Drum layer '+key+' at velocity '+velocity+' increases in strength')
+        last=current
+      }
+    }
+    const soft = await play('piano', 60, .34)
+    assert(rms(loud) > 2 * rms(soft), 'Velocity controls dynamics')
+    const stopped = await render(engine => {
+      engine.play('piano', 60, .9, .01)
+      engine.play('guitar', 55, .9, .6)
+      engine.click(.55, true)
+      engine.stop(.2)
+    })
+    assert(rms(stopped, 0, .15) > .001 && rms(stopped, .3) === 0, 'Stop silences current and queued voices')
+    const backing = await render(engine => {
+      engine.play('drums', 36, .8, .04, undefined, undefined, true)
+      engine.click(.19, true, true)
+      engine.play('drums', 38, .8, .23, undefined, undefined, true)
+      engine.play('piano', 60, .8, .4)
+      engine.stopLoop()
+    })
+    assert(rms(backing, 0, .38)===0 && rms(backing,.4)>.001, 'Stopping the drum loop cancels queued hits and clicks without silencing the piano')
+    const muted = await play('guitar', 55, .8, 'mute')
+    assert(rms(muted, .4) === 0, 'Palm mute damps the string')
+    const slide = await play('guitar', 69, .8, 'slide:-4')
+    const hammer = await play('guitar', 69, .8, 'legato')
+    assert(rms(hammer,.03,.08)>.001 && rms(slide,.03,.08)>.001 && slide.some((v,i)=>Math.abs(v-hammer[i])>.01), 'Slide and hammer-on render distinct attacks')
+    const interrupted = await render(engine => {
+      const release = engine.play('guitar', 64, .8, .13)
+      release(.05)
+    })
+    assert(rms(interrupted)===0, 'A cut cancels unplayed strings in a scheduled stroke')
+    const open = await play('drums', 46)
+    const closed = await render(engine => {
+      engine.play('drums', 46, .8, .02)
+      engine.play('drums', 42, .8, .13)
+    })
+    assert(rms(open, .6) > .0001 && rms(closed, .6) === 0, 'Closed hi-hat chokes open hi-hat')
+    const pedal = await render(engine => engine.play('drums', 44, .8, .13))
+    const choked = await render(engine => {
+      engine.play('drums', 46, .8, .02)
+      engine.play('drums', 44, .8, .13)
+    })
+    assert(rms(choked, .04, .1) > .001 && Math.abs(rms(choked, .6)-rms(pedal,.6)) < .00001, 'Foot pedal chokes open hi-hat')
+    const song = demoProject()
+    const solo = await render(engine => {
+      const mixer = structuredClone(song.mixer)
+      mixer.guitar.solo = true
+      engine.setMixer(mixer)
+      engine.play('piano', 60, 1, 0)
+      engine.play('guitar', 55, 1, .5)
+    })
+    assert(rms(solo, 0, .45) === 0 && rms(solo, .5) > .001, 'Solo isolates its track')
+    const beat = 60 / song.bpm
+    const demo = await render(engine => {
+      engine.setMixer(song.mixer)
+      engine.setMaster(.85)
+      for (const n of song.notes) engine.play(n.track, n.midi, n.velocity, n.start * beat, n.duration * beat, n.style)
+    }, beat * 4 * song.bars)
+    assert(rms(demo) > .01 && demo.every(sample => Math.abs(sample) < 1), 'Demo renders without clipping')
+  }
+
+  try {
+    await checkAudio()
+    results.textContent += '\nAll checks passed'
+  } catch (error) {
+    results.textContent += '\nFAIL ' + error.message
+    throw error
+  }
+</script>
+</html>
