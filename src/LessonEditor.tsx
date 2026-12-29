@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowLeft, Check, Copy, Headphones, Music2, Play, Square } from 'lucide-react'
+import { ArrowLeft, Check, Copy, Headphones, Mic, Music2, Play, Square } from 'lucide-react'
+import { HummingPanel } from './HummingPanel'
 import { melodyPrompt, melodyRequests, parseMelody, textLimit, type TextScore } from './lessonText'
 import { lesson, type Lesson } from './pianoLesson'
 import type { Studio } from './studio'
@@ -119,7 +120,15 @@ function CopySyntax({ prompt }: { prompt: string }) {
   )
 }
 
-function ScoreFields({ score, update }: { score: TextScore; update: (score: TextScore) => void }) {
+function ScoreFields({
+  score,
+  update,
+  hum,
+}: {
+  score: TextScore
+  update: (score: TextScore) => void
+  hum: () => void
+}) {
   const [request, setRequest] = useState(melodyRequests[0])
   return (
     <>
@@ -160,6 +169,9 @@ function ScoreFields({ score, update }: { score: TextScore; update: (score: Text
       </div>
       <div className="score-examples">
         <label htmlFor="melody-text">멜로디</label>
+        <button type="button" className="hum-open" onClick={hum}>
+          <Mic size={15} /> 허밍 채보
+        </button>
         {!score.text.trim() &&
           examples.map(([label, text]) => (
             <button key={label} onClick={() => update({ ...score, text })}>
@@ -232,6 +244,7 @@ export function LessonEditor({
 }) {
   const [name, setName] = useState(initial.name)
   const [source, setSource] = useState(initial.source)
+  const [humming, setHumming] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, fail] = useState('')
   const [playing, setPlaying] = useState(false)
@@ -297,6 +310,20 @@ export function LessonEditor({
       setSaving(false)
     }
   }
+  if (humming && 'text' in source)
+    return (
+      <SongDialog>
+        <HummingPanel
+          score={source}
+          studio={studio}
+          back={() => setHumming(false)}
+          apply={(text) => {
+            setSource({ ...source, text })
+            setHumming(false)
+          }}
+        />
+      </SongDialog>
+    )
   return (
     <SongDialog close={dismiss}>
       <div className="sheet-head">
@@ -328,6 +355,14 @@ export function LessonEditor({
         ) : (
           <ScoreFields
             score={source}
+            hum={() => {
+              if (studio.snapshot().take) return fail('녹음을 마친 뒤 허밍 채보를 시작하세요.')
+              if (!Number.isInteger(source.bpm) || source.bpm < 20 || source.bpm > 300)
+                return fail('빠르기는 20~300 BPM으로 입력하세요.')
+              stop()
+              fail('')
+              setHumming(true)
+            }}
             update={(score) => {
               stop()
               fail('')

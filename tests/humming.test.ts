@@ -1,0 +1,102 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { humText, humTones, voicePitch, type PitchFrame } from '../src/humming'
+import { parseMelody } from '../src/lessonText'
+
+function tone(midi: number, rate: number) {
+  const frequency = 440 * 2 ** ((midi - 69) / 12)
+  return Float32Array.from({ length: Math.ceil(rate * 0.05) }, (_, i) => {
+    const phase = (2 * Math.PI * frequency * i) / rate
+    return 0.1 * Math.sin(phase) + 0.16 * Math.sin(2 * phase) + 0.04 * Math.sin(3 * phase)
+  })
+}
+
+test('voice pitch follows the fundamental at common microphone sample rates', () => {
+  for (const rate of [16000, 44100, 48000, 96000]) {
+    for (const midi of [40, 48, 54, 60, 69, 72, 79, 84]) {
+      const found = voicePitch(tone(midi, rate), rate)
+      assert.ok(found !== null && Math.abs(found - midi) < 0.2, `${rate} Hz, note ${midi} detected as ${found}`)
+    }
+  }
+})
+
+test('a softly sung phrase with vibrato and background noise survives analysis and quantization', () => {
+  const rate = 48000
+  const audio = new Float32Array(rate * 3)
+  let phase = 0
+  const phrase = [null, 55, 57, 59, 60, null]
+  for (let i = 0; i < audio.length; i++) {
+    const time = i / rate
+    const midi = phrase[Math.floor(time * 2)]
+    audio[i] = 0.002 * Math.sin(2 * Math.PI * time * 60)
+    if (midi === null) continue
+    const vibrato = 0.35 * Math.sin(2 * Math.PI * time * 5)
+    const hz = 440 * 2 ** ((midi + vibrato - 69) / 12)
+    phase += (2 * Math.PI * hz) / rate
+    const gain = Math.min(1, (time % 0.5) * 25, (0.5 - (time % 0.5)) * 25)
+    audio[i] += gain * (0.025 * Math.sin(phase) + 0.04 * Math.sin(phase * 2))
+  }
+  const frames: PitchFrame[] = []
+  for (let i = 4096; i < audio.length; i += rate / 50) {
+    frames.push({ time: i / rate, midi: voicePitch(audio.subarray(i - 4096, i), rate) })
+  }
+  assert.equal(humText(humTones(frames), 120, 4, 8), 'G3:4 A3:4 B3:4 C4:4')
+})
+
+test('silence, DC, unpitched noise and a brief transient do not create notes', () => {
+  let seed = 123
+  const noise = Float32Array.from({ length: 4096 }, () => {
+    seed = (seed * 16807) % 2147483647
+    return seed / 2147483647 - 0.5
+  })
+  assert.equal(voicePitch(noise, 48000), null)
+  assert.equal(voicePitch(noise.fill(0), 48000), null)
+  assert.equal(voicePitch(noise.fill(0.1), 48000), null)
+  assert.deepEqual(
+    humTones([
+      { time: 0, midi: null },
+      { time: 0.02, midi: 60 },
+    ]),
+    [],
+  )
+  assert.equal(humText([], 120, 4, 8), '')
+})
+
+test('humming suppresses jitter and short dropouts, preserves rests and separate attacks', () => {
+  const frames: PitchFrame[] = []
+  function sing(count: number, note: number | null) {
+    for (let i = 0; i < count; i++) {
+      frames.push({ time: frames.length / 50, midi: note === null ? null : note + 0.3 * Math.sin(i * 0.6) })
+    }
+  }
+  sing(40, null)
+  sing(10, 60)
+  sing(2, null)
+  sing(13, 60)
+  sing(25, 62)
+  sing(25, null)
+  sing(12, 62)
+  sing(13, 64)
+  sing(10, null)
+  const notes = humTones(frames)
+  assert.equal(humText(notes, 120, 4, 8), 'C4:4 D4:4 R:4 D4:8 E4:8')
+})
+
+test('quantized notes round-trip through the melody parser with ties across bar lines', () => {
+  const tones = [
+    { start: 2, end: 2.75, midi: 61 },
+    { start: 2.75, end: 4.125, midi: 64 },
+  ]
+  for (const beats of [2, 3, 4]) {
+    const text = humText(tones, 120, beats, 16)
+    assert.match(text, /\| -:/)
+    const notes = parseMelody({ text, beats, bpm: 120, division: 4 })
+    assert.deepEqual(
+      notes.map((n) => [n.midi, n.start, n.duration]),
+      [
+        [61, 0, 0.75],
+        [64, 0.75, 1.375],
+      ],
+    )
+  }
+})

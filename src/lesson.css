@@ -125,6 +125,56 @@ dialog.song-picker {
   font-size: 12px;
   color: #d7c5ff;
 }
+.score-examples .hum-open {
+  color: var(--lime);
+  min-height: 34px;
+}
+.hum-panel p {
+  margin: 10px 0;
+}
+.hum-meter {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 18px;
+  border-radius: 12px;
+  background: #14151b;
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  color: #c8c7d3;
+}
+.hum-meter strong {
+  color: var(--lime);
+  font-size: 28px;
+}
+.hum-beats {
+  display: flex;
+  gap: 10px;
+}
+.hum-beats i {
+  width: 28px;
+  height: 6px;
+  border-radius: 4px;
+  background: #42424c;
+}
+.hum-beats i.current {
+  background: var(--lime);
+}
+.lesson-picker .hum-panel .full {
+  margin: 10px 0;
+  min-height: 44px;
+}
+.hum-panel small {
+  display: block;
+  color: #b6b7c1;
+  word-break: keep-all;
+}
+.hum-panel .buttons {
+  margin-top: 12px;
+}
+.lesson-picker .hum-panel .buttons button {
+  padding-inline: 7px;
+}
 .lesson-picker textarea {
   display: block;
   padding: 12px;
@@ -253,7 +303,7 @@ dialog.song-picker {
     padding-inline: 7px;
   }
   .score-examples label {
-    width: 100%;
+    flex: 1 0 55%;
   }
   .score-examples button {
     font-size: 11px;
