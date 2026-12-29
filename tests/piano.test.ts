@@ -18,6 +18,7 @@ import {
   handShifts,
   octaves,
   scaleKeys,
+  splitScaleKeys,
   scales,
 } from '../src/piano'
 import { restoreChords, roots, qualities } from '../src/chords'
@@ -39,6 +40,31 @@ test('C major starts on Q, A, Z at C5, C4, C3 and includes the next tonic', () =
       [48, 50, 52, 53, 55, 57, 59, 60],
     ],
   )
+})
+
+test('split grid gives each hand three rows of four notes, one octave apart', () => {
+  for (const index of scales.keys()) {
+    for (const octave of octaves) {
+      const rows = splitScaleKeys(index, octave)
+      assert.deepEqual(
+        rows.map((row) => row.map((pad) => pad.key).join('')),
+        naturalRows,
+      )
+      assert.deepEqual(
+        rows.map((row) => row.slice(4)),
+        melodyKeys(index, octave),
+      )
+      assert.equal(rows[1][0].midi, scales[index].root + 12 * (octave - 1))
+      const shifted = splitScaleKeys(index, octave, [-1, 1])
+      rows.forEach((row, line) => {
+        row.forEach(({ midi }, col) => {
+          if (col < 4) assert.equal(row[col + 4].midi, midi + 12)
+          assert.equal(shifted[line][col].midi, midi + (col < 4 ? -1 : 1))
+          assert.ok(midi >= 1 && midi <= 126)
+        })
+      })
+    }
+  }
 })
 
 test('all scales retain both index fingers across octave and semitone changes', () => {
@@ -206,24 +232,31 @@ test('split melody ascends across rows with middle C at J and never conflicts wi
   }
 })
 
-test('G and H independently sharpen four left and remaining right notes on every row', () => {
+test('G sharpens the right hand and H the left in both three-row layouts', () => {
   for (const i of scales.keys()) {
-    for (const key of ['G', 'H'] as const) {
-      const rows = scaleKeys(i, 0, handShifts({ held: key }, 0))
-      scaleKeys(i, 0).forEach((row, line) =>
-        row.forEach(({ midi }, col) => {
-          const raised = key === 'G' ? col < 4 : col >= 4
-          assert.equal(rows[line][col].midi, midi + Number(raised))
-        }),
-      )
+    for (const layout of [scaleKeys, splitScaleKeys]) {
+      for (const key of ['G', 'H'] as const) {
+        const rows = layout(i, 0, handShifts({ held: key }, 0))
+        layout(i, 0).forEach((row, line) =>
+          row.forEach(({ midi }, col) => {
+            const raised = key === 'G' ? col >= 4 : col < 4
+            assert.equal(rows[line][col].midi, midi + Number(raised))
+          }),
+        )
+      }
     }
   }
 })
 
+test('chord and melody mode keeps H on the melody and reserves G for chord hold', () => {
+  assert.deepEqual(handShifts({ pointer2: 'H' }, -1, true), [0, 1])
+  assert.deepEqual(handShifts({ G: 'G' }, -1, true), [0, -1])
+})
+
 test('keyboard, pointer and temporary both-hand modifiers combine without stacking', () => {
   assert.deepEqual(handShifts({ G: 'G', H: 'H' }, 0), [1, 1])
-  assert.deepEqual(handShifts({ G: 'G', pointer3: 'G' }, -1), [1, -1])
-  assert.deepEqual(handShifts({ pointer2: 'H' }, -1), [-1, 1])
+  assert.deepEqual(handShifts({ G: 'G', pointer3: 'G' }, -1), [-1, 1])
+  assert.deepEqual(handShifts({ pointer2: 'H' }, -1), [1, -1])
   assert.deepEqual(handShifts({ G: 'G', '1': '1' }, 0), [1, 1])
   assert.deepEqual(handShifts({ '1': '1' }, 0), [1, 1])
   assert.deepEqual(handShifts({}, -1), [-1, -1])

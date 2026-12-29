@@ -83,7 +83,7 @@ export function HandSharp({
   pressed: boolean
   hold: (id: string, key?: Modifier) => void
 }) {
-  const hand = melody ? '반음' : side === 'G' ? '왼손' : '오른손'
+  const hand = melody ? '반음' : side === 'G' ? '오른손' : '왼손'
   const label = (melody ? '멜로디' : hand) + ' 반음 올리기'
   const release = (e: PointerEvent<HTMLButtonElement>) => hold('pointer' + e.pointerId)
   return (
@@ -216,9 +216,9 @@ export function KeySettings({
             ))}
             <p>
               3단 연주에서는 T로 한 옥타브 내리고 Y로 올립니다. B로 기본 옥타브로 돌아옵니다. 숫자 3·4와 8·9·0은
-              중간 옥타브의 검은건반입니다. G는 왼손, H는 오른손 음을 누르는 동안 반음 올립니다. 코드 +
-              멜로디에서는 옥타브 이동과 H가 멜로디에만 적용되고 G로 코드를 유지합니다. 건반 배열에서는
-              쉼표(내리기), 마침표(올리기), 슬래시(기본 옥타브)를 사용하세요.
+              중간 옥타브의 검은건반입니다. G를 누르는 동안 오른손 음이, H를 누르는 동안 왼손 음이 반음
+              올라갑니다. 코드 + 멜로디에서는 옥타브 이동과 H가 멜로디에만 적용되고 G로 코드를 유지합니다. 건반
+              배열에서는 쉼표(내리기), 마침표(올리기), 슬래시(기본 옥타브)를 사용하세요.
             </p>
             <div className="buttons">
               <button onClick={() => setDraft(defaults)}>기본 설정</button>

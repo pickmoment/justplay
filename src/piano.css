@@ -183,7 +183,8 @@
     padding-inline: 3px;
   }
 }
-.ins .chord-controls button {
+.ins .chord-controls button,
+.ins .hand-split-toggle {
   padding: 0 10px;
   background: #292a31;
   border: 1px solid #3b3c45;
@@ -191,10 +192,19 @@
   color: #dedee6;
   gap: 6px;
 }
-.ins .chord-controls button:hover {
+.ins .hand-split-toggle {
+  height: 100%;
+  font-weight: 600;
+}
+.ins .chord-controls button:hover,
+.ins .hand-split-toggle:hover {
   filter: brightness(1.16);
 }
-.ins .chord-controls .next-chord {
+.ins .hand-split-toggle[aria-pressed='true'] {
+  color: var(--accent);
+}
+.ins .chord-controls .next-chord,
+.ins .hand-split-toggle[aria-pressed='true'] {
   background: var(--ins-tint);
   border-color: #6c5d91;
 }
@@ -322,7 +332,7 @@
 .chord-split .black-row {
   grid-template-columns: auto repeat(5, minmax(0, 1fr));
 }
-.ins .piano-duo .chord-hold {
+.ins .piano-duo :is(.chord-hold, .octave-preset) {
   background: #2b2b36;
   border: 1px solid #494754;
   gap: 7px;
@@ -340,10 +350,13 @@
 .ins .chord-row .black-row .hand-sharp {
   display: flex;
 }
-.ins .piano-duo .chord-hold[aria-pressed='true'] {
+.ins .piano-duo :is(.chord-hold, .octave-preset)[aria-pressed='true'] {
   background: var(--ins-tint);
   border-color: var(--accent);
   color: var(--accent);
+}
+.ins .duo-heading .octave-preset {
+  display: none;
 }
 .melody-line,
 .chord-pads {
@@ -507,6 +520,29 @@
   .ins .piano-duo .melody-line button.scale-pad span,
   .ins .chord-split .black-row button.scale-pad span {
     font-size: 12px;
+  }
+}
+@media (any-pointer: coarse) {
+  .duo-heading {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: clamp(4px, 0.62cqw, 8px);
+  }
+  .duo-heading strong,
+  .ins .duo-heading kbd {
+    display: none;
+  }
+  .ins .piano-duo .duo-heading button {
+    display: inline-flex;
+    max-height: none;
+    padding: 0 2px;
+    font-size: clamp(13px, 2cqw, 18px);
+  }
+  .ins .piano-duo .duo-heading .chord-hold {
+    font-size: clamp(11px, 3cqw, 14px);
+    white-space: normal;
+    word-break: keep-all;
+    line-height: 1.1;
   }
 }
 @media (pointer: coarse) {
@@ -710,6 +746,22 @@ span.octave-tip {
 .middle-keys {
   display: none;
 }
+.piano-hand,
+.middle-keys {
+  grid-template-rows: minmax(0, 1fr);
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: inherit;
+}
+.hand-split .piano-hand {
+  display: grid;
+}
+.hand-split .piano-hand:first-child {
+  margin-right: clamp(4px, 1cqw, 12px);
+}
+.hand-split .piano-hand:last-child {
+  margin-left: clamp(4px, 1cqw, 12px);
+}
 @media (pointer: fine) {
   @container (min-width:740px) {
     .ins .black-row .hand-sharp {
@@ -721,10 +773,6 @@ span.octave-tip {
     .piano-hand,
     .middle-keys {
       display: grid;
-      grid-template-rows: minmax(0, 1fr);
-      grid-auto-flow: column;
-      grid-auto-columns: minmax(0, 1fr);
-      gap: inherit;
     }
   }
 }
@@ -931,6 +979,9 @@ span.octave-tip {
   }
 }
 @container (max-width:480px) {
+  .ins .hand-split-toggle {
+    padding-inline: 6px;
+  }
   .ins .octave-panel > span {
     display: none;
   }
@@ -989,6 +1040,47 @@ span.octave-tip {
   }
   .ins .piano-line .scale-pad span {
     font-size: 13px;
+  }
+}
+@media (any-pointer: coarse) {
+  .ins button.scale-pad {
+    position: relative;
+  }
+  .ins .scale-pad > kbd {
+    position: absolute;
+    right: min(10%, 10px);
+    bottom: 15%;
+  }
+  .ins .scale-pad > span,
+  .ins .ins-key > span {
+    position: absolute;
+    top: min(12%, 10px);
+    left: min(10%, 10px);
+  }
+  .ins .ins-key {
+    container-type: inline-size;
+  }
+  .ins .ins-key > span {
+    top: 10px;
+  }
+  /* Each black key covers 30% of the white key on either side. */
+  .ins .ins-black + .ins-white > span {
+    left: calc(30% + 2px);
+  }
+  .ins .ins-bed .ins-white > span {
+    font-size: clamp(12px, 32cqi, 20px);
+  }
+  .ins .ins-bed .ins-black > span {
+    font-size: clamp(10px, 45cqi, 17px);
+  }
+  /* Stack the octave below the note in narrow gaps between black keys. */
+  @container (max-width: 79px) {
+    .ins-bed:has(.ins-black) .ins-white > span {
+      width: 0.85em;
+      white-space: normal;
+      word-break: break-all;
+      text-align: center;
+    }
   }
 }
 @media (pointer: coarse) {

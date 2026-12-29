@@ -72,16 +72,24 @@ export function savePianoChords(chords: Chord[]) {
   }
 }
 
-// Four consecutive degrees per row, with the tonic under the right index finger.
-export function melodyKeys(scaleIndex: number, octave: number, shift: Accidental = 0) {
+// Four consecutive degrees per row, with the tonic at A or J.
+function handKeys(scaleIndex: number, octave: number, shift: Accidental, start: 0 | 4) {
   const { root, steps } = scales[scaleIndex]
   return naturalRows.map((keys, row) =>
-    [...keys.slice(4)].map((key, column) => {
+    [...keys.slice(start, start + 4)].map((key, column) => {
       const degree = 4 * (1 - row) + column
       const register = Math.floor(degree / steps.length)
       return { key, midi: root + 12 * (octave + register) + steps[degree - register * steps.length] + shift }
     }),
   )
+}
+export function melodyKeys(scaleIndex: number, octave: number, shift: Accidental = 0) {
+  return handKeys(scaleIndex, octave, shift, 4)
+}
+export function splitScaleKeys(scaleIndex: number, octave: number, shifts: HandShifts = [0, 0]) {
+  const left = handKeys(scaleIndex, octave - 1, shifts[0], 0)
+  const right = melodyKeys(scaleIndex, octave, shifts[1])
+  return left.map((row, i) => [...row, ...right[i]])
 }
 export const octaveShortcuts = { grid: ['T', 'Y', 'B'], keyboard: [',', '.', '/'] }
 export function pianoKey(code: string) {
@@ -90,10 +98,12 @@ export function pianoKey(code: string) {
 export type Accidental = -1 | 0 | 1
 export type Modifier = 'G' | 'H' | '1'
 export type HandShifts = [Accidental, Accidental]
-export function handShifts(held: Record<string, Modifier>, latched: Accidental): HandShifts {
+export function handShifts(held: Record<string, Modifier>, latched: Accidental, duo = false): HandShifts {
   const keys = Object.values(held)
   if (keys.includes('1')) return [1, 1]
-  return [keys.includes('G') ? 1 : latched, keys.includes('H') ? 1 : latched]
+  if (duo) return [0, keys.includes('H') ? 1 : latched]
+  // Each hand holds the modifier for the opposite hand.
+  return [keys.includes('H') ? 1 : latched, keys.includes('G') ? 1 : latched]
 }
 
 export const blackDigits = '34890'
