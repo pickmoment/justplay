@@ -1,9 +1,26 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { parseMelody, textLimit } from '../src/lessonText'
+import { melodyPrompt, parseMelody, textLimit } from '../src/lessonText'
 import { beginning, cueGroups, lesson, strike } from '../src/pianoLesson'
 
 const parse = (text: string, bpm = 60, beats = 4, division = 4) => parseMelody({ text, bpm, beats, division })
+
+test('AI instructions include the selected settings and a playable two-bar example without draft notes', () => {
+  for (const beats of [2, 3, 4]) {
+    for (const division of [2, 4, 8, 16, 32]) {
+      const score = { bpm: 105, beats, division, text: 'F#3:8@36' }
+      const prompt = melodyPrompt(score)
+      assert.ok(prompt.includes(`105 BPM, ${beats}/4박자, 기본 길이 ${division}분음표`))
+      assert.ok(!prompt.includes(score.text))
+      const bars = prompt.trim().split('\n').at(-1)!.split('|')
+      assert.equal(bars.length, 2)
+      for (const bar of bars) {
+        const last = parse(bar, 60, beats, division).at(-1)!
+        assert.equal(last.start + last.duration, beats)
+      }
+    }
+  }
+})
 
 test('quick entry accepts Korean and English pitches and preserves tempo, rests, ties and velocity', () => {
   const notes = parse('도레미 - | 파#4:8 쉼:8 시♭4:4.@72', 120)

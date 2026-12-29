@@ -117,7 +117,9 @@ dialog.song-picker {
 .lesson-picker .score-examples label {
   margin-right: auto;
 }
-.score-examples button {
+.score-examples button,
+.copy-syntax,
+.manual-syntax button {
   padding: 6px 8px;
   border-radius: 7px;
   font-size: 12px;
@@ -138,12 +140,29 @@ dialog.song-picker {
 .lesson-picker textarea:focus {
   outline: 2px solid var(--accent);
 }
+.copy-syntax {
+  float: right;
+  margin-top: 8px;
+  min-height: 36px;
+  min-width: 118px;
+}
+.manual-syntax {
+  clear: both;
+  padding-top: 6px;
+}
+.manual-syntax p {
+  margin: 0 0 6px;
+}
+.manual-syntax button {
+  margin-top: 6px;
+}
 .score-help {
   font-size: 13px;
   margin-top: 8px;
 }
 .score-help summary {
-  padding-block: 5px;
+  width: fit-content;
+  padding-block: 9px;
   color: #cbb6ff;
   cursor: pointer;
 }

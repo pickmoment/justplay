@@ -3,7 +3,8 @@ import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 import { chordName, roots, qualities, type Chord } from './chords'
 import { defaultPianoChords, nextChordIndex, pianoPads, progressions, type PianoChord } from './piano'
-import { patterns, pianoPattern, startPianoPattern, type PianoPattern } from './pianoPattern'
+import { patterns, pianoPattern, startPianoPattern } from './pianoPattern'
+import { usePlayMode } from './playModes'
 import { FreeTempo } from './LoopStrip'
 import { pitch, useTouch, useVoices } from './performance'
 import type { PerformProps, StrikeTiming } from './types'
@@ -13,7 +14,7 @@ export function usePianoChords(props: PerformProps, pedal: boolean, bank: PianoC
   const { voices, play, allOff } = useVoices(props)
   const [holding, setHolding] = useState(false)
   const [selected, setSelected] = useState(-1)
-  const [pattern, setPattern] = useState<PianoPattern>('기본 화음')
+  const [pattern, setPattern] = usePlayMode('piano.pattern')
   const [step, setStep] = useState(-1)
   const run = useRef<ReturnType<typeof startPianoPattern> | null>(null)
   const next = nextChordIndex(bank, selected)

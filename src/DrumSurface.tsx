@@ -17,6 +17,7 @@ import {
 import { useKeys, useTouch, useVoices } from './performance'
 import type { PerformProps, StrikeTiming } from './types'
 import { missedSteps } from './stepTiming'
+import { usePlayMode } from './playModes'
 
 function DrumIcon({ midi }: { midi: number }) {
   if (midi === 39) return <Hand size={26} strokeWidth={1.5} />
@@ -258,10 +259,9 @@ function useDrums(props: PerformProps, single: boolean, bpm: number, dynamic: bo
 
 const noLoop = () => () => {}
 export function Drums(props: PerformProps) {
-  const [settings, set] = useState(drumPreferences)
+  const [single, setSingle] = useState(() => drumPreferences().single)
   const [mixing, setMixing] = useState(false)
-  const [dynamic, setDynamic] = useState(true)
-  const { single } = settings
+  const [dynamic, setDynamic] = usePlayMode('drums.dynamic')
   const loop = props.drumLoop
   const bpm = useSyncExternalStore(loop?.subscribe ?? noLoop, () => loop?.tempo ?? props.bpm)
   const looping = useSyncExternalStore(loop?.subscribe ?? noLoop, () => loop?.snapshot().open ?? false)
@@ -271,9 +271,10 @@ export function Drums(props: PerformProps) {
     bpm,
     dynamic,
   )
-  useEffect(() => {
-    if (loop) saveDrumPreferences({ single, bpm: loop.tempo, autoStart: loop.snapshot().autoStart })
-  }, [single, loop])
+  function chooseLayout(single: boolean) {
+    setSingle(single)
+    saveDrumPreferences({ ...drumPreferences(), single })
+  }
   return (
     <>
       <div className="ins-header drum-head">
@@ -294,10 +295,10 @@ export function Drums(props: PerformProps) {
         </div>
         <div className="ins-options">
           <div className="ins-techniques" role="group" aria-label="드럼 배치">
-            <button aria-pressed={!single} onClick={() => set({ ...settings, single: false })}>
+            <button aria-pressed={!single} onClick={() => chooseLayout(false)}>
               양손
             </button>
-            <button aria-pressed={single} onClick={() => set({ ...settings, single: true })}>
+            <button aria-pressed={single} onClick={() => chooseLayout(true)}>
               한 손
             </button>
           </div>

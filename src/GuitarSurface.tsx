@@ -5,6 +5,7 @@ import { pitch, useVoices, useKeys, useTouch } from './performance'
 import { type PerformProps } from './types'
 import { useStrumming } from './useStrumming'
 import { useArpeggio } from './useArpeggio'
+import { guitarModes, usePlayMode } from './playModes'
 import {
   arpPatterns,
   arpDivisions,
@@ -44,7 +45,6 @@ const motions = [
   ['bass', '베이스음', ArrowLeft, 'ArrowLeft', '←'],
   ['treble', '고음 3줄', ArrowRight, 'ArrowRight', '→'],
 ] as const
-const modes = ['스트럼', '원터치', '지판']
 const pickKeys = ['Y', 'U', 'I', 'O', 'P', 'BracketLeft']
 const idOf = (i: number) => 'string' + i
 type Finger = { string: number; midi: number; v: number }
@@ -284,8 +284,8 @@ function ChordEditor({
 }
 
 export function Guitar(props: PerformProps) {
-  const [mode, setMode] = useState(0)
-  const solo = mode === 2
+  const [mode, setMode] = usePlayMode('guitar.mode')
+  const solo = mode === '지판'
   const [banks, setBanks] = useState(loadBanks)
   const [preferences, setPreferences] = useState(loadGuitarSettings)
   const [leftHand, setLeftHand] = useState(loadLeftHand)
@@ -380,9 +380,9 @@ export function Guitar(props: PerformProps) {
     const repeating = changed ? strumming.changeChord() : !!holding
     // A chord selection between individual plucks should let each string ring
     // until it decays or is played again, even after the arpeggio pad is released.
-    if (!repeating && !picking) damp(currentStrings(), mode === 0)
+    if (!repeating && !picking) damp(currentStrings(), mode === '스트럼')
     setSlot(i)
-    if (mode === 1 && !picking && !repeating) strum('down', v)
+    if (mode === '원터치' && !picking && !repeating) strum('down', v)
   }
   function strum(which: Motion, v: number, owner?: string) {
     arpeggiator.stop()
@@ -548,13 +548,13 @@ export function Guitar(props: PerformProps) {
       <div className="ins-header guitar-head">
         <h2>어쿠스틱 기타</h2>
         <div className="layout-switch" role="group" aria-label="기타 연주 방식">
-          {modes.map((m, i) => (
+          {guitarModes.map((m) => (
             <button
               key={m}
-              aria-pressed={mode === i}
+              aria-pressed={mode === m}
               onClick={() => {
                 stop()
-                setMode(i)
+                setMode(m)
               }}
             >
               {m}
@@ -829,7 +829,7 @@ export function Guitar(props: PerformProps) {
             </>
           ) : (
             <>
-              {mode === 1 ? '코드를 누르면 바로 연주합니다' : '코드를 고르고 ↓ ↑로 연주하세요'}
+              {mode === '원터치' ? '코드를 누르면 바로 연주합니다' : '코드를 고르고 ↓ ↑로 연주하세요'}
               <em />
               <kbd>{downKey}</kbd>
               <kbd>{upKey}</kbd> 다운·업{preferences.autoStrum && ' · 길게 눌러 반복'} <em />
@@ -844,7 +844,7 @@ export function Guitar(props: PerformProps) {
               ? '코드를 바꿔도 아르페지오가 이어집니다'
               : solo
                 ? '같은 줄을 옆으로 밀어 음을 연결하세요'
-                : mode === 1
+                : mode === '원터치'
                   ? '코드를 누르면 바로 연주합니다'
                   : preferences.autoStrum
                     ? '줄을 쓸거나 다운·업을 길게 눌러 반복하세요'

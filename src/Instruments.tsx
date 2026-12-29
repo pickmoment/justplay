@@ -5,6 +5,7 @@ import { SoundPicker } from './SoundPicker'
 import { keyboardSound, soundStyle } from './keyboardSounds'
 import { Keyboard, Piano as PianoIcon, Rows3, Hand, GraduationCap, EyeOff, ChevronDown } from 'lucide-react'
 import { usePianoLesson } from './PianoLessonPanel'
+import { bassStyles, usePlayMode } from './playModes'
 import { lessonPitches } from './pianoLesson'
 import { Drums } from './DrumSurface'
 import { HandSharp, KeySettings, MiddleKeys, RangeStrip } from './PianoControls'
@@ -65,12 +66,12 @@ function Piano(props: PerformProps) {
   const settings = keySettings || editingChords || choosingSound
   const [down, setDown] = useState(false)
   const [up, setUp] = useState(false)
-  const [mode, setMode] = useState<'grid' | 'keyboard' | 'duo'>('grid')
+  const [mode, setMode] = usePlayMode('piano.mode')
   const grid = mode !== 'keyboard'
   const duo = mode === 'duo'
-  const [separateHands, setSeparateHands] = useState(false)
+  const [separateHands, setSeparateHands] = usePlayMode('piano.splitHands')
   const splitHands = mode === 'grid' && separateHands
-  const [oneRow, setOneRow] = useState(true)
+  const [oneRow, setOneRow] = usePlayMode('piano.oneRow')
   const [chordSlots, setChordSlots] = useState(loadPianoChords)
   const chordBank = useMemo(() => pianoPads(oneRow, chordSlots), [oneRow, chordSlots])
   const [accidentals, setAccidentals] = useState<Record<string, Modifier>>({})
@@ -94,7 +95,7 @@ function Piano(props: PerformProps) {
       setAccidentals(next)
     })
   }
-  const [easyMode, setEasy] = useState(false)
+  const [easyMode, setEasy] = usePlayMode('piano.easy')
   const easy = !grid && easyMode
   const [scaleIndex, setScaleIndex] = useState(0)
   const [pedal, setPedal] = useState(false)
@@ -719,14 +720,13 @@ function Piano(props: PerformProps) {
 
 const bassKeys = '123456QWERTYASDFGHZXCVBN'
 const bassOpen = [43, 38, 33, 28]
-const styles = ['핑거', '슬랩', '뮤트']
 function Bass(props: PerformProps) {
   const { play, end, lit, allOff } = useVoices(props)
-  const [style, setStyle] = useState(0)
+  const [style, setStyle] = usePlayMode('bass.style')
   const [muted, setMuted] = useState(false)
   const [position, setPosition] = useState(0)
   const midi = (index: number) => bassOpen[Math.floor(index / 6)] + (index % 6) + position
-  const technique = muted || style === 2 ? 'mute' : style === 1 ? 'slap' : undefined
+  const technique = muted || style === '뮤트' ? 'mute' : style === '슬랩' ? 'slap' : undefined
   const [fret, setFret] = useState(-1)
   const latest = useRef('')
   function hit(id: string, index: number, v: number) {
@@ -778,12 +778,12 @@ function Bass(props: PerformProps) {
             {position}–{position + 5} 프렛
           </button>
           <div className="ins-techniques">
-            {styles.map((s, i) => (
+            {bassStyles.map((s) => (
               <button
                 type="button"
-                aria-pressed={(muted ? 2 : style) === i}
+                aria-pressed={(muted ? '뮤트' : style) === s}
                 key={s}
-                onClick={() => setStyle(i)}
+                onClick={() => setStyle(s)}
               >
                 {s}
               </button>

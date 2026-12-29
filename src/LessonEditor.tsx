@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowLeft, Headphones, Music2, Play, Square } from 'lucide-react'
-import { parseMelody, textLimit, type TextScore } from './lessonText'
+import { ArrowLeft, Check, Copy, Headphones, Music2, Play, Square } from 'lucide-react'
+import { melodyPrompt, parseMelody, textLimit, type TextScore } from './lessonText'
 import { lesson, type Lesson } from './pianoLesson'
 import type { Studio } from './studio'
 
@@ -68,6 +68,56 @@ function ScorePreview({ song, duration, playing }: { song: Lesson; duration: num
   )
 }
 
+function CopySyntax({ score }: { score: TextScore }) {
+  const [status, setStatus] = useState<'idle' | 'copied' | 'manual'>('idle')
+  const manual = useRef<HTMLTextAreaElement>(null)
+  useEffect(() => {
+    if (status !== 'copied') return
+    const timer = window.setTimeout(() => setStatus('idle'), 2500)
+    return () => window.clearTimeout(timer)
+  }, [status])
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(melodyPrompt(score))
+      setStatus('copied')
+    } catch {
+      setStatus('manual')
+      manual.current?.select()
+    }
+  }
+  return (
+    <>
+      <button
+        type="button"
+        className="copy-syntax"
+        title="현재 빠르기, 박자, 기본 길이와 멜로디 입력 문법을 복사합니다"
+        onClick={copy}
+      >
+        {status === 'copied' ? <Check size={15} /> : <Copy size={15} />}
+        <span aria-live="polite">{status === 'copied' ? '복사했어요' : 'AI용 문법 복사'}</span>
+      </button>
+      {status === 'manual' && (
+        <div className="manual-syntax">
+          <p role="status">자동 복사를 할 수 없어요. 아래 내용을 직접 복사해 주세요.</p>
+          <textarea
+            ref={manual}
+            readOnly
+            autoFocus
+            aria-label="AI용 멜로디 입력 문법"
+            rows={4}
+            value={melodyPrompt(score)}
+            onFocus={(e) => e.currentTarget.select()}
+            onClick={(e) => e.currentTarget.select()}
+          />
+          <button type="button" onClick={() => setStatus('idle')}>
+            닫기
+          </button>
+        </div>
+      )}
+    </>
+  )
+}
+
 function ScoreFields({ score, update }: { score: TextScore; update: (score: TextScore) => void }) {
   return (
     <>
@@ -123,6 +173,7 @@ function ScoreFields({ score, update }: { score: TextScore; update: (score: Text
         placeholder={'도 레 미 도 | 미 파 솔 -\nC4:8 D4:8 E4:4 G4:2'}
         onChange={(e) => update({ ...score, text: e.target.value })}
       />
+      <CopySyntax key={`${score.bpm}-${score.beats}-${score.division}`} score={score} />
       <details className="score-help">
         <summary>음표 입력 방법</summary>
         <dl>
