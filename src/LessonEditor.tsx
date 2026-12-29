@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { ArrowLeft, Check, Copy, Headphones, Music2, Play, Square } from 'lucide-react'
-import { melodyPrompt, parseMelody, textLimit, type TextScore } from './lessonText'
+import { melodyPrompt, melodyRequests, parseMelody, textLimit, type TextScore } from './lessonText'
 import { lesson, type Lesson } from './pianoLesson'
 import type { Studio } from './studio'
 
@@ -12,7 +12,7 @@ export type PersonalSong = {
   source: TextScore | { file: File }
 }
 
-export function SongDialog({ children, close }: { children: ReactNode; close: () => void }) {
+export function SongDialog({ children, close }: { children: ReactNode; close?: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     const el = dialog.current!
@@ -24,12 +24,13 @@ export function SongDialog({ children, close }: { children: ReactNode; close: ()
       ref={dialog}
       className="song-picker"
       aria-labelledby="lesson-title"
+      closedby={close ? 'closerequest' : 'none'}
       onCancel={(e) => {
         e.preventDefault()
-        close()
+        close?.()
       }}
       onClick={(e) => {
-        if (e.target === e.currentTarget) close()
+        if (e.target === e.currentTarget) close?.()
       }}
     >
       <div className="sheet lesson-picker">{children}</div>
@@ -68,7 +69,7 @@ function ScorePreview({ song, duration, playing }: { song: Lesson; duration: num
   )
 }
 
-function CopySyntax({ score }: { score: TextScore }) {
+function CopySyntax({ prompt }: { prompt: string }) {
   const [status, setStatus] = useState<'idle' | 'copied' | 'manual'>('idle')
   const manual = useRef<HTMLTextAreaElement>(null)
   useEffect(() => {
@@ -78,7 +79,7 @@ function CopySyntax({ score }: { score: TextScore }) {
   }, [status])
   async function copy() {
     try {
-      await navigator.clipboard.writeText(melodyPrompt(score))
+      await navigator.clipboard.writeText(prompt)
       setStatus('copied')
     } catch {
       setStatus('manual')
@@ -90,7 +91,7 @@ function CopySyntax({ score }: { score: TextScore }) {
       <button
         type="button"
         className="copy-syntax"
-        title="현재 빠르기, 박자, 기본 길이와 멜로디 입력 문법을 복사합니다"
+        title="선택한 요청과 입력 문법을 복사합니다. 곡 제목과 작성 중인 멜로디는 포함되지 않습니다."
         onClick={copy}
       >
         {status === 'copied' ? <Check size={15} /> : <Copy size={15} />}
@@ -105,7 +106,7 @@ function CopySyntax({ score }: { score: TextScore }) {
             autoFocus
             aria-label="AI용 멜로디 입력 문법"
             rows={4}
-            value={melodyPrompt(score)}
+            value={prompt}
             onFocus={(e) => e.currentTarget.select()}
             onClick={(e) => e.currentTarget.select()}
           />
@@ -119,6 +120,7 @@ function CopySyntax({ score }: { score: TextScore }) {
 }
 
 function ScoreFields({ score, update }: { score: TextScore; update: (score: TextScore) => void }) {
+  const [request, setRequest] = useState(melodyRequests[0])
   return (
     <>
       <div className="score-options">
@@ -173,7 +175,23 @@ function ScoreFields({ score, update }: { score: TextScore; update: (score: Text
         placeholder={'도 레 미 도 | 미 파 솔 -\nC4:8 D4:8 E4:4 G4:2'}
         onChange={(e) => update({ ...score, text: e.target.value })}
       />
-      <CopySyntax key={`${score.bpm}-${score.beats}-${score.division}`} score={score} />
+      <div className="score-request">
+        <select
+          aria-label="AI 요청 유형"
+          aria-describedby="request-hint"
+          value={request.label}
+          onChange={(e) => setRequest(melodyRequests[e.currentTarget.selectedIndex])}
+        >
+          {melodyRequests.map(({ label }) => (
+            <option key={label}>{label}</option>
+          ))}
+        </select>
+        <CopySyntax
+          key={`${request.label}-${score.bpm}-${score.beats}-${score.division}`}
+          prompt={melodyPrompt(score, request)}
+        />
+        <small id="request-hint">{request.hint}</small>
+      </div>
       <details className="score-help">
         <summary>음표 입력 방법</summary>
         <dl>
@@ -229,15 +247,19 @@ export function LessonEditor({
   }, [source, midi])
   const { song } = result
   const duration = song?.notes.reduce((end, n) => Math.max(end, n.start + n.duration), 0) ?? 0
-  const dirty = name !== initial.name || source !== initial.source
   function stop() {
     cancel.current?.()
     cancel.current = undefined
     setPlaying(false)
   }
-  function leave() {
-    if (!saving && (!dirty || window.confirm('저장하지 않은 변경을 버리고 목록으로 돌아갈까요?'))) back()
+  function leaveMidi() {
+    if (
+      !saving &&
+      (name === initial.name || window.confirm('저장하지 않은 변경을 버리고 목록으로 돌아갈까요?'))
+    )
+      back()
   }
+  const dismiss = 'file' in source ? leaveMidi : undefined
   useEffect(() => {
     const hide = () => {
       if (document.hidden) stop()
@@ -276,9 +298,9 @@ export function LessonEditor({
     }
   }
   return (
-    <SongDialog close={leave}>
+    <SongDialog close={dismiss}>
       <div className="sheet-head">
-        <button className="icon" aria-label="목록으로 돌아가기" onClick={leave}>
+        <button className="icon" aria-label="목록으로 돌아가기" disabled={saving} onClick={dismiss ?? back}>
           <ArrowLeft size={20} />
         </button>
         <h2 id="lesson-title">

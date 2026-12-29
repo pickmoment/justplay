@@ -1,9 +1,30 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { melodyPrompt, parseMelody, textLimit } from '../src/lessonText'
+import { melodyPrompt, melodyRequests, parseMelody, textLimit } from '../src/lessonText'
 import { beginning, cueGroups, lesson, strike } from '../src/pianoLesson'
 
 const parse = (text: string, bpm = 60, beats = 4, division = 4) => parseMelody({ text, bpm, beats, division })
+
+test('AI requests share the syntax, keep drafts private and distinguish full scores from melody only', () => {
+  const score = { bpm: 90, beats: 4, division: 4, text: 'F#3:8@36' }
+  const prompts = new Map(melodyRequests.map((request) => [request.label, melodyPrompt(score, request)]))
+  const syntax = prompts.get('문법만 복사')!
+  assert.match(syntax, /^JustPlay 피아노 따라 치기 입력 문법/)
+  assert.doesNotMatch(syntax, /출력하세요/)
+  assert.equal(prompts.size, melodyRequests.length)
+  assert.equal(new Set(prompts.values()).size, melodyRequests.length)
+  for (const prompt of prompts.values()) {
+    assert.ok(prompt.endsWith(syntax))
+    assert.ok(!prompt.includes(score.text))
+  }
+  const original = melodyPrompt(score)
+  assert.equal(original, prompts.get('원곡 그대로 채보'))
+  assert.match(original, /화음과 반복 순서를 보존/)
+  assert.match(original, /추측하지 말고/)
+  assert.doesNotMatch(original, /한 번에 한 음씩/)
+  assert.match(prompts.get('주선율만 추출')!, /한 번에 한 음씩/)
+  assert.match(prompts.get('이어서 작곡')!, /새 구간만 출력/)
+})
 
 test('AI instructions include the selected settings and a playable two-bar example without draft notes', () => {
   for (const beats of [2, 3, 4]) {

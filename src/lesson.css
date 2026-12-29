@@ -140,15 +140,28 @@ dialog.song-picker {
 .lesson-picker textarea:focus {
   outline: 2px solid var(--accent);
 }
+.score-request {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px 8px;
+  margin-top: 10px;
+}
+.lesson-picker .score-request select {
+  padding: 6px 8px;
+  font-size: 14px;
+}
+.score-request small {
+  grid-column: 1 / -1;
+  color: #b6b7c1;
+  font-size: 12px;
+  word-break: keep-all;
+}
 .copy-syntax {
-  float: right;
-  margin-top: 8px;
-  min-height: 36px;
+  min-height: 38px;
   min-width: 118px;
 }
 .manual-syntax {
-  clear: both;
-  padding-top: 6px;
+  grid-column: 1 / -1;
 }
 .manual-syntax p {
   margin: 0 0 6px;
@@ -158,7 +171,6 @@ dialog.song-picker {
 }
 .score-help {
   font-size: 13px;
-  margin-top: 8px;
 }
 .score-help summary {
   width: fit-content;
