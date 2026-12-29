@@ -170,7 +170,7 @@ function Piano(props: PerformProps) {
     return shift === 0 ? label.replace('D♯', 'E♭') : label
   }
   function hit(id: string, index: number, v: number) {
-    if (guided && (midi(index) < 0 || midi(index) > 127)) return
+    if (midi(index) < 0 || midi(index) > 127) return
     if (sustain) end(id, true)
     const voice = play(id, midi(index), v, keySound(index))
     if (grid && voice) voice.pad = { key: keys[index], label: pianoPitch(index) }
@@ -187,7 +187,7 @@ function Piano(props: PerformProps) {
   }
   function pad(index: number, extraClass = '') {
     const { key, midi: n } = pads[index]
-    if (guided && (n < 0 || n > 127)) return <button key={key} disabled aria-label="음역 밖" />
+    if (n < 0 || n > 127) return <button key={key} disabled aria-label="음역 밖" />
     const sounding = heldPitch(index)
     const label = guided ? pianoPitch(index) : (sounding ?? pianoPitch(index))
     return (
@@ -217,9 +217,9 @@ function Piano(props: PerformProps) {
     const pitches = rows[line]
     return (
       <div className="piano-hand">
-        {pitches.slice(start, start + 4).map((_, offset) => {
+        {pitches.slice(start, start + 4).map(({ midi }, offset) => {
           const col = start + offset
-          const tonic = splitHands ? line === 1 && offset === 0 : col === 0
+          const tonic = splitHands ? (midi - shifts[start === 0 ? 0 : 1] - scale.root) % 12 === 0 : col === 0
           return pad(line * rowSize + col, tonic ? ' tonic' : '')
         })}
       </div>
@@ -288,6 +288,7 @@ function Piano(props: PerformProps) {
   const octaveSize = easy ? size : 12
   const count = compact ? octaveSize + 1 : keys.length
   const whites = easy ? count : compact ? 8 : 15
+  const rangeStart = grid ? numberStart - rowSize + rows.at(-1)!.findIndex((pad) => pad.midi >= 0) : 0
   function row(start: number) {
     let white = 0
     return (
@@ -514,7 +515,7 @@ function Piano(props: PerformProps) {
               type="button"
               className="hand-split-toggle"
               aria-pressed={splitHands}
-              title="왼손은 한 옥타브 낮게, 오른손은 기본 음역으로 연주"
+              title="왼손 마지막 음과 오른손 첫 음을 같은 으뜸음으로 연주"
               onClick={() => {
                 reset()
                 setSeparateHands(!separateHands)
@@ -549,8 +550,7 @@ function Piano(props: PerformProps) {
           {duo && <span className="melody-range-label">멜로디 옥타브</span>}
           <RangeStrip value={octave} select={setOctave} shortcuts={shortcuts} />
           <span className="octave-range">
-            {pianoPitch(grid ? numberStart - rowSize : 0)} –{' '}
-            {pianoPitch(grid ? rowSize - 1 : split ? octaveSize * 2 : count - 1)}
+            {pianoPitch(rangeStart)} – {pianoPitch(grid ? rowSize - 1 : split ? octaveSize * 2 : count - 1)}
           </span>
         </div>
       )}

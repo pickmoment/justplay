@@ -72,23 +72,24 @@ export function savePianoChords(chords: Chord[]) {
   }
 }
 
-// Four consecutive degrees per row, with the tonic at A or J.
-function handKeys(scaleIndex: number, octave: number, shift: Accidental, start: 0 | 4) {
+// Count scale degrees from the bottom left of each four-column hand.
+function handKeys(scaleIndex: number, octave: number, shift: Accidental, start: 0 | 4, firstDegree: number) {
   const { root, steps } = scales[scaleIndex]
   return naturalRows.map((keys, row) =>
     [...keys.slice(start, start + 4)].map((key, column) => {
-      const degree = 4 * (1 - row) + column
+      const degree = firstDegree + 4 * (2 - row) + column
       const register = Math.floor(degree / steps.length)
       return { key, midi: root + 12 * (octave + register) + steps[degree - register * steps.length] + shift }
     }),
   )
 }
 export function melodyKeys(scaleIndex: number, octave: number, shift: Accidental = 0) {
-  return handKeys(scaleIndex, octave, shift, 4)
+  return handKeys(scaleIndex, octave, shift, 4, -4)
 }
 export function splitScaleKeys(scaleIndex: number, octave: number, shifts: HandShifts = [0, 0]) {
-  const left = handKeys(scaleIndex, octave - 1, shifts[0], 0)
-  const right = melodyKeys(scaleIndex, octave, shifts[1])
+  // R ends and N begins on the same tonic, regardless of the scale length.
+  const left = handKeys(scaleIndex, octave, shifts[0], 0, -11)
+  const right = handKeys(scaleIndex, octave, shifts[1], 4, 0)
   return left.map((row, i) => [...row, ...right[i]])
 }
 export const octaveShortcuts = { grid: ['T', 'Y', 'B'], keyboard: [',', '.', '/'] }

@@ -42,7 +42,18 @@ test('C major starts on Q, A, Z at C5, C4, C3 and includes the next tonic', () =
   )
 })
 
-test('split grid gives each hand three rows of four notes, one octave apart', () => {
+test('split C major starts the bottom right row at C4 and ends the top left row there', () => {
+  assert.deepEqual(
+    splitScaleKeys(0, 0).map((row) => row.map((pad) => pad.midi)),
+    [
+      [55, 57, 59, 60, 74, 76, 77, 79],
+      [48, 50, 52, 53, 67, 69, 71, 72],
+      [41, 43, 45, 47, 60, 62, 64, 65],
+    ],
+  )
+})
+
+test('split hands share only the tonic across scales and octave changes', () => {
   for (const index of scales.keys()) {
     for (const octave of octaves) {
       const rows = splitScaleKeys(index, octave)
@@ -50,17 +61,23 @@ test('split grid gives each hand three rows of four notes, one octave apart', ()
         rows.map((row) => row.map((pad) => pad.key).join('')),
         naturalRows,
       )
+      const tonic = scales[index].root + 12 * octave
+      const ascending = [...rows].reverse()
+      const left = ascending.flatMap((row) => row.slice(0, 4).map((pad) => pad.midi))
+      const right = ascending.flatMap((row) => row.slice(4).map((pad) => pad.midi))
+      assert.equal(left.at(-1), tonic)
+      assert.equal(right[0], tonic)
       assert.deepEqual(
-        rows.map((row) => row.slice(4)),
-        melodyKeys(index, octave),
+        left.filter((n) => right.includes(n)),
+        [tonic],
       )
-      assert.equal(rows[1][0].midi, scales[index].root + 12 * (octave - 1))
+      for (const hand of [left, right]) {
+        assert.ok(hand.every((n, i) => !i || n > hand[i - 1]))
+      }
       const shifted = splitScaleKeys(index, octave, [-1, 1])
       rows.forEach((row, line) => {
         row.forEach(({ midi }, col) => {
-          if (col < 4) assert.equal(row[col + 4].midi, midi + 12)
           assert.equal(shifted[line][col].midi, midi + (col < 4 ? -1 : 1))
-          assert.ok(midi >= 1 && midi <= 126)
         })
       })
     }
