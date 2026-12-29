@@ -262,11 +262,13 @@ export class Studio {
     this.releaseAll()
     const engine = this.engine!
     const start = this.audioTime() + 0.04
+    const pianoStyle = soundStyle(this.s.keyboard.main)
     const frame = playback(song, (n) => {
       const at = start + n.start
       const now = this.audioTime()
       const remaining = n.duration - Math.max(0, now - at)
-      if (remaining > 0) engine.play(n.track, n.midi, n.velocity, Math.max(at, now), remaining, n.style)
+      const style = n.track === 'piano' ? (pianoStyle ?? n.style) : n.style
+      if (remaining > 0) engine.play(n.track, n.midi, n.velocity, Math.max(at, now), remaining, style)
     })
     let previous = ''
     const tick = () => {
@@ -525,7 +527,7 @@ export class Studio {
   }
   perform = (track: Track, midi: number, velocity: number, style?: string, timing?: StrikeTiming) => {
     if (!this.ready()) return () => {}
-    if (!this.s.inStudio && track === 'piano') this.pianoInput?.(midi)
+    if (!this.s.inStudio && track === 'piano' && !timing?.accompaniment) this.pianoInput?.(midi)
     if (!audible(this.mixer, track))
       this.notify('이 트랙의 소리가 꺼져 있습니다. 음소거 또는 솔로를 확인하세요.')
     if (this.s.recording && !this.s.playing) this.play()

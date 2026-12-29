@@ -1,6 +1,5 @@
 import type { PerformanceNote } from './midi'
 import type { Project } from './types'
-import { blackKeys, scaleKeys } from './piano'
 
 export type Lesson = {
   name: string
@@ -80,26 +79,33 @@ export function strike(groups: number[][], progress: typeof beginning, midi: num
     : { ...progress, played, mistake: null }
 }
 
-// Prefer the home position, then move by whole octaves to reveal the next unplayed pitch.
-export function lessonOctave(targets: number[], grid: boolean, span: number) {
-  if (!targets.length) return 0
-  const home = Math.floor(targets[0] / 12) - 5
-  const choices = [...new Set([0, -1, 1, home, home - 1, home + 1])]
-  let best = home,
-    count = 0
-  for (const octave of choices) {
-    const base = 60 + 12 * octave
-    const pads = grid ? [...scaleKeys(0, octave).flat(), ...blackKeys(octave)] : []
-    const visible = (n: number) => (grid ? pads.some((p) => p.midi === n) : n >= base && n <= base + span)
-    if (!visible(targets[0])) continue
-    const shown = targets.filter(visible).length
-    if (shown > count) {
-      best = octave
+// Work from the actual pads in screen order, including the player's preferred octave.
+export function lessonPitches(pitches: number[], targets: number[]) {
+  if (targets.every((n) => pitches.includes(n))) return pitches
+  const first = targets[0]
+  const shifts = new Set(pitches.map((n) => 12 * Math.round((first - n) / 12)))
+  let best = 0
+  let distance = Infinity
+  let count = 0
+  for (const shift of shifts) {
+    const gap = Math.min(...pitches.map((n) => Math.abs(n + shift - first)))
+    const shown = targets.filter((n) => pitches.includes(n - shift)).length
+    if (
+      gap < distance ||
+      (gap === distance && (shown > count || (shown === count && Math.abs(shift) < Math.abs(best))))
+    ) {
+      best = shift
+      distance = gap
       count = shown
     }
-    if (shown === targets.length) break
   }
-  return best
+  const result = pitches.map((n) => n + best)
+  // A limited scale may lack this pitch class at every octave. Borrow just one pad for this cue.
+  if (distance > 0) {
+    const index = result.findIndex((n) => Math.abs(n - first) === distance)
+    result[index] = first
+  }
+  return result
 }
 
 // Audio is scheduled slightly ahead, while highlights follow the actual playhead.

@@ -38,14 +38,14 @@ test('G and H move a single string, stop at the ends and keep the 5 shortcut', (
 })
 
 test('fretboard keys split four per hand and match the piano in all three string ranges', () => {
-  assert.deepEqual(leadKeys, ['12347890', 'QWERUIOP', 'ASDFJKL;', 'ZXCVNM,.'])
+  assert.deepEqual(leadKeys, ['12347890', 'QWERUIOP', 'ASDFJKL;', 'ZXCVM,./'])
   assert.deepEqual(leadKeys.slice(1), naturalRows)
   assert.equal(new Set(leadKeys.join('')).size, 32)
   const reachable = new Set<number>()
   for (const offset of [0, 1, 2]) {
     for (const [row, keys] of leadKeys.entries()) {
       for (const [col, key] of [...keys].entries()) {
-        const code = key === ',' ? 'Comma' : key === '.' ? 'Period' : key
+        const code = key === ',' ? 'Comma' : key === '.' ? 'Period' : key === '/' ? 'Slash' : key
         const index = leadIndex(code, offset)
         assert.equal(index, (row + offset) * 8 + col)
         reachable.add(index)
@@ -59,6 +59,7 @@ test('fretboard keys split four per hand and match the piano in all three string
       'T',
       'Y',
       'B',
+      'N',
       'BracketLeft',
       'BracketRight',
       'Space',

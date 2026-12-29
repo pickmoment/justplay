@@ -2,19 +2,27 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readMidi, readPerformance, writeMidi } from '../src/midi'
 import { blackKeys, scaleKeys } from '../src/piano'
-import { cueGroups, exampleLesson, lesson, lessonOctave } from '../src/pianoLesson'
+import { cueGroups, exampleLesson, lesson, lessonPitches } from '../src/pianoLesson'
 import { practiceProject, practiceSongs, practiceStages } from '../src/practiceSongs'
 import type { Note } from '../src/types'
 
 const events = (notes: Note[]) =>
   notes.map(({ track, midi, start, duration }) => [track, midi, start, Math.round(duration * 960)]).sort()
 
-test('the four stages retain the original songs and introduce bass, accidentals and harmony', () => {
+test('each stage has one complete arrangement for melody, bass, accidentals or harmony', () => {
   assert.deepEqual(
     practiceStages.map((_, i) => practiceSongs.filter((s) => s.stage === i).length),
-    [8, 4, 4, 4],
+    [1, 1, 1, 1],
   )
-  assert.equal(new Set(practiceSongs.map((s) => s.name)).size, practiceSongs.length)
+  assert.deepEqual(
+    practiceSongs.map((s) => [s.name, s.bars.length]),
+    [
+      ['작은별', 12],
+      ['성자들의 행진', 16],
+      ['생일 축하합니다', 8],
+      ['브람스 자장가', 16],
+    ],
+  )
   for (const song of practiceSongs) {
     const groups = cueGroups(exampleLesson(practiceProject(song)))
     if (song.stage === 1) assert.ok(groups.some((g) => g.length === 2))
@@ -54,15 +62,15 @@ for (const song of practiceSongs) {
       ends.set(n.midi, n.start + n.duration)
     }
     const groups = cueGroups(exampleLesson(project))
+    const grid = [...scaleKeys(0, 0).flat(), ...blackKeys(0)].map((pad) => pad.midi)
     for (const group of groups) {
-      const octave = lessonOctave(group, true, 24)
-      const keys = [...scaleKeys(0, octave).flat(), ...blackKeys(octave)]
-      assert.ok(group.every((midi) => keys.some((k) => k.midi === midi)))
+      const keys = lessonPitches(grid, group)
+      assert.ok(group.every((midi) => keys.includes(midi)))
       for (const span of [12, 24]) {
+        const keyboard = Array.from({ length: span + 1 }, (_, i) => 60 + i)
         const pending = [...group]
         while (pending.length) {
-          const base = 60 + 12 * lessonOctave(pending, false, span)
-          assert.ok(pending[0] >= base && pending[0] <= base + span)
+          assert.ok(lessonPitches(keyboard, pending).includes(pending[0]))
           pending.shift()
         }
       }

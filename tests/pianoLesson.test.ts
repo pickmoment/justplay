@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { blackKeys, scaleKeys } from '../src/piano'
+import { blackKeys, melodyKeys, scaleKeys, scales, splitScaleKeys } from '../src/piano'
 import { readMidi, readPerformance, writeMidi, type PerformanceNote } from '../src/midi'
 import {
   beginning,
@@ -8,7 +8,7 @@ import {
   exampleLesson,
   lesson,
   lessonHints,
-  lessonOctave,
+  lessonPitches,
   playback,
   remainingNotes,
   strike,
@@ -103,17 +103,42 @@ test('all practice songs can be played to completion and preview starts on the m
   }
 })
 
-test('any pending note is reachable on the grid and either keyboard width', () => {
-  for (let n = 0; n <= 127; n++) {
-    const octave = lessonOctave([n], true, 24)
-    assert.ok([...scaleKeys(0, octave).flat(), ...blackKeys(octave)].some((p) => p.midi === n))
-    for (const span of [12, 24]) {
-      const base = 60 + lessonOctave([n], false, span) * 12
-      assert.ok(n >= base && n <= base + span)
+test('lessons retain the selected layout, moving by whole octaves only when needed', () => {
+  const grid = [...scaleKeys(0, 0).flat(), ...blackKeys(0)].map((p) => p.midi)
+  assert.deepEqual(lessonPitches(grid, [48, 76]), grid)
+  assert.deepEqual(
+    lessonPitches(grid, [73]),
+    grid.map((n) => n + 12),
+  )
+  const split = [...splitScaleKeys(0, 0).flat(), ...blackKeys(0)].map((p) => p.midi)
+  assert.deepEqual(lessonPitches(split, [41, 60, 79]), split)
+  const high = split.map((n) => n + 12)
+  assert.deepEqual(lessonPitches(high, [60]), high)
+  const hands = [...melodyKeys(0, 0).flat(), ...blackKeys(0)].map((p) => p.midi)
+  assert.deepEqual(
+    lessonPitches(hands, [48]),
+    hands.map((n) => n - 12),
+  )
+})
+
+test('all MIDI notes are reachable on each scale and layout, including easy keyboards', () => {
+  const layouts = [13, 25].map((width) => Array.from({ length: width }, (_, i) => 60 + i))
+  for (const [i, scale] of scales.entries()) {
+    for (const rows of [scaleKeys(i, 0), splitScaleKeys(i, 0), scaleKeys(i, 0).slice(0, 2), melodyKeys(i, 0)]) {
+      layouts.push([...rows.flat(), ...blackKeys(0)].map((p) => p.midi))
+    }
+    layouts.push([...scale.steps, 12].map((step) => scale.root + step))
+  }
+  for (const layout of layouts) {
+    for (let n = 0; n <= 127; n++) {
+      const notes = lessonPitches(layout, [n])
+      assert.equal(notes.length, layout.length)
+      assert.ok(notes.includes(n))
+      const changed = notes.filter((note, i) => (note - layout[i]) % 12 !== 0)
+      assert.ok(changed.length <= 1)
+      if (layout.some((pitch) => (pitch - n) % 12 === 0)) assert.equal(changed.length, 0)
     }
   }
-  assert.equal(lessonOctave([48, 76], true, 24), 0)
-  assert.equal(lessonOctave([73], true, 24), 1)
 })
 
 test('listen once plays every part without advancing practice or highlighting accompaniment', () => {

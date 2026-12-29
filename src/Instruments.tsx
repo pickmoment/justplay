@@ -5,7 +5,7 @@ import { SoundPicker } from './SoundPicker'
 import { keyboardSound, soundStyle } from './keyboardSounds'
 import { Keyboard, Piano as PianoIcon, Rows3, Hand, GraduationCap, EyeOff, ChevronDown } from 'lucide-react'
 import { usePianoLesson } from './PianoLessonPanel'
-import { lessonOctave } from './pianoLesson'
+import { lessonPitches } from './pianoLesson'
 import { Drums } from './DrumSurface'
 import { HandSharp, KeySettings, MiddleKeys, RangeStrip } from './PianoControls'
 import { PianoChordEditor, usePianoChords } from './PianoChords'
@@ -67,15 +67,15 @@ function Piano(props: PerformProps) {
   const [up, setUp] = useState(false)
   const [mode, setMode] = useState<'grid' | 'keyboard' | 'duo'>('grid')
   const grid = mode !== 'keyboard'
-  const duo = !guided && mode === 'duo'
+  const duo = mode === 'duo'
   const [separateHands, setSeparateHands] = useState(false)
-  const splitHands = !guided && mode === 'grid' && separateHands
+  const splitHands = mode === 'grid' && separateHands
   const [oneRow, setOneRow] = useState(true)
   const [chordSlots, setChordSlots] = useState(loadPianoChords)
   const chordBank = useMemo(() => pianoPads(oneRow, chordSlots), [oneRow, chordSlots])
   const [accidentals, setAccidentals] = useState<Record<string, Modifier>>({})
   const [latched, setLatched] = useState<Accidental>(0)
-  const shifts = handShifts(accidentals, guided ? 0 : latched, duo)
+  const shifts = handShifts(accidentals, latched, duo)
   const activeHands = handShifts(accidentals, 0, duo)
   const shortcuts = grid ? octaveShortcuts.grid : octaveShortcuts.keyboard
   function changeOctave(step: number) {
@@ -95,18 +95,15 @@ function Piano(props: PerformProps) {
     })
   }
   const [easyMode, setEasy] = useState(false)
-  const easy = !guided && easyMode
-  const [scaleChoice, setScaleIndex] = useState(0)
-  const scaleIndex = guided ? 0 : scaleChoice
+  const easy = !grid && easyMode
+  const [scaleIndex, setScaleIndex] = useState(0)
   const [pedal, setPedal] = useState(false)
   const [held, setHeld] = useState(false)
   const bed = useRef<HTMLDivElement>(null)
   const [layout, setLayout] = useState<'wide' | 'single' | 'double'>('wide')
   const compact = layout !== 'wide'
   const split = props.free && layout === 'double'
-  const octave = guided
-    ? lessonOctave(lesson.preview ?? lesson.pending, grid, compact && !split ? 12 : 24)
-    : clampOctave(fixed + Number(up) - Number(down))
+  const octave = clampOctave(fixed + Number(up) - Number(down))
   useEffect(() => {
     const observer = new ResizeObserver(([entry]) => {
       const { width, height } = entry.contentRect
@@ -125,28 +122,44 @@ function Piano(props: PerformProps) {
   const numberStart = rowSize * rows.length
   const numbers = blackKeys(octave)
   const pads = [...rows.flat(), ...numbers]
+  const keys = grid ? pads.map((p) => p.key).join('') : easy ? easyKeys : chromaticKeys
+  const scale = scales[scaleIndex]
+  const size = scale.steps.length
+  const base = (easy ? scale.root : 60) + octave * 12
+  const octaveSize = easy ? size : 12
+  const count = compact ? octaveSize + 1 : keys.length
+  const visibleKeys = split ? count + octaveSize : count
+  const keyboardMidi = (index: number) =>
+    base + (easy ? scale.steps[index % size] + 12 * Math.floor(index / size) : index)
+  const lessonNotes = guided
+    ? lessonPitches(
+        grid ? pads.map((pad) => pad.midi) : Array.from({ length: visibleKeys }, (_, i) => keyboardMidi(i)),
+        lesson.preview ?? lesson.pending,
+      )
+    : undefined
+  const midi = (index: number) => lessonNotes?.[index] ?? (grid ? pads[index].midi : keyboardMidi(index))
   function lessonIndex(n: number) {
-    if (grid) return pads.findIndex((pad) => pad.midi === n)
-    const index = n - base
-    return index >= 0 && index <= (compact && !split ? 12 : 24) ? index : -1
+    // Prefer the start of the right hand when the two hands share their tonic.
+    if (splitHands && lessonNotes?.[numberStart - 4] === n) return numberStart - 4
+    return lessonNotes?.indexOf(n) ?? -1
   }
   function highlighted(n: number, index: number, notes = lesson.preview ?? lesson.targets) {
     if (!guided || !notes.includes(n)) return false
     // A boundary C has two pads. Mark one so it never looks like a chord.
     return lessonIndex(n) === index
   }
-  const keys = grid ? pads.map((p) => p.key).join('') : easy ? easyKeys : chromaticKeys
-  const scale = scales[scaleIndex]
-  const size = scale.steps.length
-  const base = (easy ? scale.root : 60) + octave * 12
-  const midi = (index: number) =>
-    grid ? pads[index].midi : base + (easy ? scale.steps[index % size] + 12 * Math.floor(index / size) : index)
   const sustain = (!guided && pedal) || held
   const chords = usePianoChords(
     {
       ...props,
-      disabled: !duo || props.disabled || settings,
-      onPlay: (n, v, _style, timing) => props.onPlay(n, v, soundStyle(sounds.left ?? sounds.main), timing),
+      disabled: !duo || blocked || settings,
+      onPlay: (n, v, _style, timing) =>
+        props.onPlay(
+          n,
+          v,
+          soundStyle(sounds.left ?? sounds.main),
+          timing && { ...timing, accompaniment: true },
+        ),
     },
     sustain,
     chordBank,
@@ -177,16 +190,18 @@ function Piano(props: PerformProps) {
   }
   // The finger stays on its original pad even when a new range takes effect.
   function heldPitch(index: number) {
-    const { key, midi } = pads[index]
-    let sounding = props.activeNotes.includes(midi)
+    const { key } = pads[index]
+    const n = midi(index)
+    let sounding = props.activeNotes.includes(n)
     for (const note of voices.values()) {
       if (note.pad?.key === key && !note.sustained) return note.pad.label
-      if (note.midi === midi && (note.sustained || !note.pad)) sounding = true
+      if (note.midi === n && (note.sustained || !note.pad)) sounding = true
     }
     if (sounding) return pianoPitch(index)
   }
   function pad(index: number, extraClass = '') {
-    const { key, midi: n } = pads[index]
+    const { key } = pads[index]
+    const n = midi(index)
     if (n < 0 || n > 127) return <button key={key} disabled aria-label="음역 밖" />
     const sounding = heldPitch(index)
     const label = guided ? pianoPitch(index) : (sounding ?? pianoPitch(index))
@@ -245,13 +260,17 @@ function Piano(props: PerformProps) {
     blocked || settings,
     (code, v) => {
       const key = pianoKey(code)
-      if (guided && key !== 'Space' && (key.length !== 1 || !keys.includes(key))) return false
+      if (guided && key !== 'Space') {
+        const backing = duo && (key === 'G' || key === '2' || chordBank.some((pad) => pad.key === key))
+        const index = keys.indexOf(key)
+        if (!backing && (key.length !== 1 || index < 0 || (!grid && index >= visibleKeys))) return false
+      }
       if (key === 'Space') setHeld(true)
       else if (key === bindings[0]) setDown(true)
       else if (key === bindings[1]) setUp(true)
       else if (key === shortcuts[0] || key === 'BracketLeft') changeOctave(-1)
       else if (key === shortcuts[1] || key === 'BracketRight') changeOctave(1)
-      else if (key === shortcuts[2] || key === '/') changeOctave(0)
+      else if (key === shortcuts[2]) changeOctave(0)
       else if (duo && key === 'G') chords.toggle()
       else if (duo && key === '2') chords.hit(key, chords.next, v)
       else if (grid && (key === 'G' || key === 'H' || key === '1')) hold(key, key)
@@ -284,9 +303,7 @@ function Piano(props: PerformProps) {
     reset,
   )
   const pointer = useTouch(hit, lift, blocked || duo)
-  const melodyPointer = useTouch(hit, lift, props.disabled || !duo)
-  const octaveSize = easy ? size : 12
-  const count = compact ? octaveSize + 1 : keys.length
+  const melodyPointer = useTouch(hit, lift, blocked || !duo)
   const whites = easy ? count : compact ? 8 : 15
   const rangeStart = grid ? numberStart - rowSize + rows.at(-1)!.findIndex((pad) => pad.midi >= 0) : 0
   function row(start: number) {
@@ -298,15 +315,16 @@ function Piano(props: PerformProps) {
           const key = keys[index] ?? ''
           const n = midi(index)
           const black = !easy && names[n % 12].includes('♯')
-          const label = easy ? pitch(n).replace('D♯', 'E♭') : pitch(n)
+          const unavailable = n < 0 || n > 127
+          const label = unavailable ? '음역 밖' : easy ? pitch(n).replace('D♯', 'E♭') : pitch(n)
           const left = black ? white - 0.3 : white++
-          const showHint = !listening && !(split && index === 12 && start === 0)
+          const showHint = !listening && !(split && index === octaveSize && start === 0)
           return (
             <button
               key={index}
               type="button"
               data-play={index}
-              disabled={guided && n > 127}
+              disabled={unavailable}
               aria-label={label + ' ' + key}
               data-target={(showHint && highlighted(n, index)) || undefined}
               data-upcoming={(showHint && highlighted(n, index, lesson.upcoming)) || undefined}
@@ -321,7 +339,7 @@ function Piano(props: PerformProps) {
                 if (!e.detail) play('accessible' + n, n, 0.76, keySound(index), 360)
               }}
             >
-              <span>{black ? names[n % 12] : label}</span>
+              <span>{unavailable ? '' : black ? names[n % 12] : label}</span>
               <kbd>{key}</kbd>
             </button>
           )
@@ -357,20 +375,18 @@ function Piano(props: PerformProps) {
             <Rows3 size={15} />
             3단 연주
           </button>
-          {!guided && (
-            <button
-              type="button"
-              className="duo-switch"
-              aria-label="코드 + 멜로디"
-              aria-pressed={duo}
-              onClick={() => switchMode('duo')}
-            >
-              <Hand size={15} />
-              <span>
-                코드<span> + 멜로디</span>
-              </span>
-            </button>
-          )}
+          <button
+            type="button"
+            className="duo-switch"
+            aria-label="코드 + 멜로디"
+            aria-pressed={duo}
+            onClick={() => switchMode('duo')}
+          >
+            <Hand size={15} />
+            <span>
+              코드<span> + 멜로디</span>
+            </span>
+          </button>
           <button type="button" aria-pressed={!grid} onClick={() => switchMode('keyboard')}>
             <PianoIcon size={15} />
             건반
@@ -503,7 +519,7 @@ function Piano(props: PerformProps) {
               <Fragment key={n}>
                 {i > 0 && ' + '}
                 {index < 0 ? pitch(n) : pianoPitch(index)}
-                {index >= 0 && <small> ({keys[index]} 키)</small>}
+                {index >= 0 && keys[index] && <small> ({keys[index]} 키)</small>}
               </Fragment>
             )
           }),
@@ -579,22 +595,23 @@ function Piano(props: PerformProps) {
                 <div className="duo-heading">
                   <strong>왼손 코드</strong>
                   {chords.holdButton}
-                  {[-1, 0, 1].map((n) => {
-                    const label = n === 0 ? '멜로디 기본 옥타브' : '멜로디 옥타브 ' + signed(n)
-                    return (
-                      <button
-                        key={n}
-                        type="button"
-                        className="octave-preset"
-                        aria-pressed={octave === n}
-                        aria-label={label}
-                        title={label}
-                        onClick={() => setOctave(n)}
-                      >
-                        {n === 0 ? '-' : signed(n)}
-                      </button>
-                    )
-                  })}
+                  {!guided &&
+                    [-1, 0, 1].map((n) => {
+                      const label = n === 0 ? '멜로디 기본 옥타브' : '멜로디 옥타브 ' + signed(n)
+                      return (
+                        <button
+                          key={n}
+                          type="button"
+                          className="octave-preset"
+                          aria-pressed={octave === n}
+                          aria-label={label}
+                          title={label}
+                          onClick={() => setOctave(n)}
+                        >
+                          {n === 0 ? '-' : signed(n)}
+                        </button>
+                      )
+                    })}
                 </div>
                 {chords.panel}
               </div>
@@ -608,7 +625,12 @@ function Piano(props: PerformProps) {
               <div className="black-row" role="group" aria-label="멜로디 검은건반">
                 {oneRow ? chords.holdButton : <strong>오른손 멜로디</strong>}
                 {numbers.map((_, i) => pad(numberStart + i))}
-                {oneRow && <HandSharp side="H" pressed={!!activeHands[1]} hold={hold} melody />}
+                {oneRow &&
+                  (guided ? (
+                    <span className="hand-sharp" aria-hidden="true" />
+                  ) : (
+                    <HandSharp side="H" pressed={!!activeHands[1]} hold={hold} melody />
+                  ))}
               </div>
               {rows.map((row, line) => (
                 <div className="melody-line" key={line}>

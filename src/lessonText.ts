@@ -1,0 +1,237 @@
+// Adapted from MidiPad's quick entry parser and chord symbols (core/music).
+import type { PerformanceNote } from './midi'
+
+export type TextScore = {
+  text: string
+  bpm: number
+  beats: number
+  division: number
+}
+
+export const textLimit = 6000
+const phraseLimit = 10000
+const syllables = '도레미파솔라시'
+const diatonic = [0, 2, 4, 5, 7, 9, 11]
+const mod12 = (n: number) => ((n % 12) + 12) % 12
+const intervals = new Map<string, number[]>([
+  ['', [0, 4, 7]],
+  ['maj', [0, 4, 7]],
+  ['m', [0, 3, 7]],
+  ['min', [0, 3, 7]],
+  ['dim', [0, 3, 6]],
+  ['aug', [0, 4, 8]],
+  ['5', [0, 7]],
+  ['6', [0, 4, 7, 9]],
+  ['m6', [0, 3, 7, 9]],
+  ['7', [0, 4, 7, 10]],
+  ['maj7', [0, 4, 7, 11]],
+  ['m7', [0, 3, 7, 10]],
+  ['dim7', [0, 3, 6, 9]],
+  ['m7b5', [0, 3, 6, 10]],
+  ['9', [0, 4, 7, 10, 14]],
+  ['maj9', [0, 4, 7, 11, 14]],
+  ['m9', [0, 3, 7, 10, 14]],
+  ['11', [0, 4, 7, 10, 14, 17]],
+  ['maj11', [0, 4, 7, 11, 14, 17]],
+  ['m11', [0, 3, 7, 10, 14, 17]],
+  // In major and dominant 13ths, omit the 11th against the major third.
+  ['13', [0, 4, 7, 10, 14, 21]],
+  ['maj13', [0, 4, 7, 11, 14, 21]],
+  ['m13', [0, 3, 7, 10, 14, 17, 21]],
+  ['69', [0, 4, 7, 9, 14]],
+  ['m69', [0, 3, 7, 9, 14]],
+  ['7b5', [0, 4, 6, 10]],
+  ['7#5', [0, 4, 8, 10]],
+  ['7b9', [0, 4, 7, 10, 13]],
+  ['7#9', [0, 4, 7, 10, 15]],
+  ['7#11', [0, 4, 7, 10, 18]],
+  ['maj7#11', [0, 4, 7, 11, 18]],
+  ['7sus4', [0, 5, 7, 10]],
+  ['9sus4', [0, 5, 7, 10, 14]],
+  ['sus4', [0, 5, 7]],
+  ['sus2', [0, 2, 7]],
+  ['add9', [0, 4, 7, 14]],
+  ['madd9', [0, 3, 7, 14]],
+  ['add11', [0, 4, 7, 17]],
+])
+
+const normalize = (text: string) => text.replaceAll('♯', '#').replaceAll('♭', 'b')
+function semitones(letter: string, accidental: string) {
+  const index = syllables.includes(letter) ? syllables.indexOf(letter) : 'CDEFGAB'.indexOf(letter.toUpperCase())
+  return diatonic[index] + (accidental === '#' ? 1 : accidental === 'b' ? -1 : 0)
+}
+function checked(n: number) {
+  if (!Number.isInteger(n) || n < 0 || n > 127) throw Error('음높이는 C-1부터 G9까지 입력할 수 있어요.')
+  return n
+}
+
+function chordPitches(symbol: string): number[] {
+  const m = normalize(symbol.trim()).match(/^([A-Ga-g])([b#]?)([^/]*)(?:\/([A-Ga-g])([b#]?))?$/)
+  const shape = m && intervals.get(m[3].replace(/^M(?=\d|$)/, 'maj').toLowerCase())
+  if (!m || !shape) throw Error(`지원하지 않는 코드예요. “${symbol}”`)
+  const root = 60 + semitones(m[1], m[2])
+  const pitches = shape.map((n) => root + n)
+  if (m[4]) {
+    const bass = mod12(semitones(m[4], m[5]))
+    const index = pitches.findIndex((n) => mod12(n) === bass)
+    if (index > 0) pitches.splice(index, 1)
+    if (index !== 0) pitches.unshift(pitches[0] - mod12(pitches[0] - bass))
+  }
+  return pitches.map(checked)
+}
+
+// Expand repeated sections as tokens, keeping bracketed voices together.
+// A section spanning bars starts a fresh measure on each repetition.
+function phraseTokens(text: string) {
+  const input = normalize(text).match(/\[[^[\]()|*]*\][^\s,()[\]|*]*|[()[\]|*]|[^\s,()[\]|*]+/gu) ?? []
+  let pos = 0
+  function sequence(depth: number): string[] {
+    if (depth > 8) throw Error('반복 구간은 8단계까지 겹칠 수 있어요.')
+    const out: string[] = []
+    while (pos < input.length && input[pos] !== ')') {
+      const token = input[pos++]
+      if (token === '(') {
+        const body = sequence(depth + 1)
+        if (input[pos++] !== ')') throw Error('반복할 구간을 닫아 주세요. (도 레 미)*2')
+        if (!body.some((t) => t !== '|')) throw Error('괄호 안에 반복할 음을 입력하세요.')
+        const count = input[pos++] === '*' ? input[pos++] : ''
+        if (!/^\d+$/.test(count) || +count < 1 || +count > 128)
+          throw Error('반복 횟수는 1~128로 입력하세요. (도 레 미)*2')
+        const separate = body.includes('|') && body[0] !== '|' && body.at(-1) !== '|'
+        for (let i = 0; i < +count; i++) {
+          if (i && separate) out.push('|')
+          if (out.length + body.length > phraseLimit)
+            throw Error('반복 구간이 너무 길어요. 횟수를 줄여 주세요.')
+          out.push(...body)
+        }
+      } else if (token === '[' || token === ']') {
+        throw Error('동시에 연주할 음을 대괄호로 묶어 주세요. [도 미 솔]')
+      } else if (token === '*') {
+        throw Error('반복할 구간을 소괄호로 묶어 주세요. (도 레 미)*2')
+      } else if (token.startsWith('[')) {
+        out.push(token)
+      } else {
+        for (const part of splitSyllables(token)) out.push(part)
+      }
+      if (out.length > phraseLimit * 4) throw Error('입력한 구간이 너무 길어요.')
+    }
+    return out
+  }
+  const tokens = sequence(0)
+  if (pos < input.length) throw Error('여는 소괄호가 빠졌어요.')
+  if (tokens[0] === '|') tokens.shift()
+  if (tokens.at(-1) === '|') tokens.pop()
+  // Repeating a single very long bracket group should not allocate the
+  // expanded string (or split all of its voices) before it is rejected.
+  if (tokens.reduce((size, t) => size + t.length, 0) > 500000) throw Error('반복 구간이 너무 길어요.')
+  return tokens
+}
+
+function splitSyllables(text: string) {
+  return text
+    .replace(/([도레미파솔라시쉼])/g, ' $1')
+    .split(/[\s,]+/)
+    .filter(Boolean)
+}
+
+function readSymbol(token: string) {
+  const [body, strength, ...extra] = token.split('@')
+  if (strength !== undefined && (extra.length || !/^\d+$/.test(strength) || +strength < 1 || +strength > 127))
+    throw Error('음 세기는 1~127로 입력하세요. C4:4@80')
+  const parsed = body.match(/^([^:]*)(?::(1|2|4|8|16|32|64|128)(\.)?)?$/) ?? body.match(/^(R):(256)$/i)
+  if (!parsed) throw Error('음 길이를 확인해 주세요. C4:8 또는 R:4.')
+  const [, name, divisor, dot] = parsed
+  return {
+    name,
+    length: divisor ? (4 / Number(divisor)) * (dot ? 1.5 : 1) : undefined,
+    velocity: strength === undefined ? undefined : +strength,
+  }
+}
+
+function pitchesFor(name: string, chordMode: boolean) {
+  const pitch = name.match(/^([A-Ga-g도레미파솔라시])([b#]?)(-1|\d)?$/)
+  if (pitch && (syllables.includes(pitch[1]) || (pitch[3] && !(chordMode && /[79]/.test(pitch[3])))))
+    return [checked((Number(pitch[3] ?? 4) + 1) * 12 + semitones(pitch[1], pitch[2]))]
+  return chordPitches(name)
+}
+
+const isRest = (name: string) => /^(r|쉼|\.)$/i.test(name)
+
+export function parseMelody({ text, bpm, beats, division }: TextScore): PerformanceNote[] {
+  if (text.length > textLimit) throw Error('한 곡에 6,000자까지 입력할 수 있어요.')
+  if (!Number.isInteger(bpm) || bpm < 20 || bpm > 300) throw Error('빠르기는 20~300 BPM으로 입력하세요.')
+  if (![2, 3, 4].includes(beats) || ![2, 4, 8, 16, 32].includes(division))
+    throw Error('박자와 기본 길이를 확인하세요.')
+  const seconds = 60 / bpm
+  const measures: string[][] = [[]]
+  for (const token of phraseTokens(text)) {
+    if (token === '|') measures.push([])
+    else measures.at(-1)!.push(token)
+  }
+  // G7 is a dominant chord in a progression, an octave-7 pitch in a melody.
+  const names = measures.map((tokens) => tokens.map((token) => token.split(/[:@]/, 1)[0]))
+  const symbols = names.flat()
+  const chordMode =
+    symbols.some((s) => /^[A-Ga-g]/.test(s) && !/^[A-Ga-g][b#]?(-1|\d)$/.test(s)) ||
+    (measures.length > 1 && symbols.every((s) => /^[A-Ga-g][b#]?[79]$/.test(s)))
+  const notes: PerformanceNote[] = []
+  let last: PerformanceNote[] = []
+  let beat = 0
+  for (const [index, measure] of measures.entries()) {
+    const boundary = beat + beats
+    const fallback = measure.length === 1 && (measures.length > 1 || chordMode) ? beats : 4 / division
+    for (const token of measure) {
+      const group = token.startsWith('[')
+      const close = token.indexOf(']')
+      const outer = readSymbol(group ? token.slice(close + 1) : token)
+      if (group && outer.name) throw Error('대괄호 뒤에는 길이와 세기만 붙일 수 있어요. [도 미 솔]:4@80')
+      const length = outer.length ?? fallback
+      if (!group && (outer.name === '-' || isRest(outer.name))) {
+        if (outer.velocity !== undefined) throw Error('쉼표와 연장 기호에는 음 세기를 지정할 수 없어요.')
+        beat += length
+        if (outer.name === '-') {
+          for (const n of last) n.duration = beat * seconds - n.start
+        } else last = []
+        continue
+      }
+
+      const groupParts = group ? splitSyllables(token.slice(1, close)) : []
+      if (groupParts.length > 128) throw Error('같은 시점에는 최대 128개 음높이만 사용할 수 있어요.')
+      const voices = group ? groupParts.map((v) => readSymbol(v)) : [outer]
+      if (!voices.length) throw Error('대괄호 안에 동시에 연주할 음을 입력하세요.')
+      const start = beat * seconds
+      const sounding = new Set<number>()
+      let longest = 0
+      last = []
+      for (const voice of voices) {
+        if (!voice.name || voice.name === '-' || isRest(voice.name))
+          throw Error('대괄호 안에는 음표나 코드만 넣어 주세요.')
+        const duration = voice.length ?? length
+        const strength = voice.velocity ?? outer.velocity ?? 96
+        longest = Math.max(longest, duration)
+        for (const pitch of pitchesFor(voice.name, !group && chordMode)) {
+          if (sounding.has(pitch)) throw Error('같은 음높이가 대괄호 안에 두 번 들어갔어요.')
+          sounding.add(pitch)
+          if (notes.length >= phraseLimit) throw Error('한 번에 10,000개까지 입력할 수 있어요.')
+          const note: PerformanceNote = {
+            track: 'piano',
+            part: '피아노',
+            midi: pitch,
+            start,
+            duration: duration * seconds,
+            velocity: strength / 127,
+          }
+          last.push(note)
+          notes.push(note)
+        }
+      }
+      beat += longest
+      // A tie only extends voices still sounding at the group boundary.
+      last = last.filter((n) => Math.abs(n.start + n.duration - beat * seconds) < 1e-8)
+    }
+    if (beat < boundary) last = []
+    if (index < measures.length - 1) beat = Math.max(beat, boundary)
+  }
+  if (!notes.length) throw Error('음표나 코드를 입력해 주세요.')
+  return notes
+}

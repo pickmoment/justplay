@@ -23,7 +23,7 @@ export type Project = {
   quantize: number
   updated: number
 }
-export type StrikeTiming = { group: { start?: number }; offset: number }
+export type StrikeTiming = { group: { start?: number }; offset: number; accompaniment?: boolean }
 export type PerformProps = {
   screenControls?: ReactNode
   pianoStudio?: Studio

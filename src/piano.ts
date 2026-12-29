@@ -7,7 +7,7 @@ export const scales = [
   { name: 'A 블루스', root: 57, steps: [0, 3, 5, 6, 7, 10] },
 ]
 
-export const naturalRows = ['QWERUIOP', 'ASDFJKL;', 'ZXCVNM,.']
+export const naturalRows = ['QWERUIOP', 'ASDFJKL;', 'ZXCVM,./']
 export const defaultPianoChords: Chord[] = [
   { root: 0, quality: '' },
   { root: 7, quality: '' },
@@ -41,7 +41,7 @@ export const progressions = [
 
 // Both layouts share the same slots, with the four progression chords under the left hand.
 export function pianoPads(oneRow: boolean, chords = defaultPianoChords) {
-  const keys = oneRow ? 'ZXCVNM,.' : 'QWERASDFZXCV'
+  const keys = oneRow ? naturalRows[2] : 'QWERASDFZXCV'
   return [...keys].map((key, i) => {
     const slot = oneRow || i >= 8 ? i : (i + 4) % 8
     const chord = chords[slot]
@@ -87,7 +87,7 @@ export function melodyKeys(scaleIndex: number, octave: number, shift: Accidental
   return handKeys(scaleIndex, octave, shift, 4, -4)
 }
 export function splitScaleKeys(scaleIndex: number, octave: number, shifts: HandShifts = [0, 0]) {
-  // R ends and N begins on the same tonic, regardless of the scale length.
+  // R ends and M begins on the same tonic, regardless of the scale length.
   const left = handKeys(scaleIndex, octave, shifts[0], 0, -11)
   const right = handKeys(scaleIndex, octave, shifts[1], 4, 0)
   return left.map((row, i) => [...row, ...right[i]])

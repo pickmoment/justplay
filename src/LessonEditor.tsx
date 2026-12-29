@@ -1,0 +1,311 @@
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+import { ArrowLeft, Headphones, Music2, Play, Square } from 'lucide-react'
+import { parseMelody, textLimit, type TextScore } from './lessonText'
+import { lesson, type Lesson } from './pianoLesson'
+import type { Studio } from './studio'
+
+export type PersonalSong = {
+  id: string
+  name: string
+  updated: number
+  source: TextScore | { file: File }
+}
+
+export function SongDialog({ children, close }: { children: ReactNode; close: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    const el = dialog.current!
+    el.showModal()
+    return () => el.close()
+  }, [])
+  return createPortal(
+    <dialog
+      ref={dialog}
+      className="song-picker"
+      aria-labelledby="lesson-title"
+      onCancel={(e) => {
+        e.preventDefault()
+        close()
+      }}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) close()
+      }}
+    >
+      <div className="sheet lesson-picker">{children}</div>
+    </dialog>,
+    document.body,
+  )
+}
+
+const examples = [
+  ['계이름', '도 레 미 도 | 미 파 솔 -'],
+  ['음이름', 'C4:8 D4:8 E4:4 G4:4 E4:4 | D4:4. E4:8 C4:2'],
+  ['화음과 반복', '([도 미 솔]:8@100 R:8 솔:4@75)*2 | [C4:2 E4:4@72 G4:8]@90 A4:4 쉼:4'],
+]
+
+function ScorePreview({ song, duration, playing }: { song: Lesson; duration: number; playing: boolean }) {
+  const path = useMemo(() => {
+    const pitches = song.notes.map((note) => note.midi)
+    const low = Math.min(...pitches)
+    const high = Math.max(...pitches)
+    const gap = Math.min(7, 52 / Math.max(1, high - low))
+    const x = (time: number) => (time * 480) / duration
+    return song.notes
+      .map((note) => {
+        const y = 32 + ((high + low) / 2 - note.midi) * gap
+        return `M${x(note.start)} ${y}h${Math.max(1, x(note.duration) - 2)}`
+      })
+      .join(' ')
+  }, [song, duration])
+  return (
+    <div className="score-preview" aria-hidden="true">
+      <svg viewBox="0 0 480 64" preserveAspectRatio="none">
+        <path stroke="currentColor" strokeWidth="4" d={path} />
+      </svg>
+      {playing && <i style={{ animationDuration: duration + 's' }} />}
+    </div>
+  )
+}
+
+function ScoreFields({ score, update }: { score: TextScore; update: (score: TextScore) => void }) {
+  return (
+    <>
+      <div className="score-options">
+        <label>
+          빠르기 (BPM)
+          <input
+            type="number"
+            min="20"
+            max="300"
+            value={score.bpm || ''}
+            onChange={(e) => update({ ...score, bpm: Number(e.target.value) })}
+          />
+        </label>
+        <label>
+          박자
+          <select value={score.beats} onChange={(e) => update({ ...score, beats: Number(e.target.value) })}>
+            {[2, 3, 4].map((n) => (
+              <option key={n} value={n}>
+                {n}/4
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          기본 길이
+          <select
+            value={score.division}
+            onChange={(e) => update({ ...score, division: Number(e.target.value) })}
+          >
+            {[2, 4, 8, 16, 32].map((n) => (
+              <option key={n} value={n}>
+                {n}분음표
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <div className="score-examples">
+        <label htmlFor="melody-text">멜로디</label>
+        {!score.text.trim() &&
+          examples.map(([label, text]) => (
+            <button key={label} onClick={() => update({ ...score, text })}>
+              {label} 예시
+            </button>
+          ))}
+      </div>
+      <textarea
+        id="melody-text"
+        spellCheck={false}
+        rows={5}
+        value={score.text}
+        placeholder={'도 레 미 도 | 미 파 솔 -\nC4:8 D4:8 E4:4 G4:2'}
+        onChange={(e) => update({ ...score, text: e.target.value })}
+      />
+      <details className="score-help">
+        <summary>음표 입력 방법</summary>
+        <dl>
+          <dt>도레미 · C4 D4 E4</dt>
+          <dd>한글은 기본 4옥타브, 영문은 옥타브를 붙여요.</dd>
+          <dt>파#4 · B♭4</dt>
+          <dd>반음 올리기와 내리기</dd>
+          <dt>솔:8 · C4:4.@80</dt>
+          <dd>8분음표, 점4분음표와 세기 80 (1~127)</dd>
+          <dt>쉼 · R:8 · -</dt>
+          <dd>쉼표, 8분쉼표, 앞 음 연장</dd>
+          <dt>[도 미 솔] · Am7</dt>
+          <dd>여러 음을 동시에 치거나 코드로 입력해요.</dd>
+          <dt>(도 레 미 도)*2</dt>
+          <dd>괄호 안을 두 번 반복해요.</dd>
+          <dt>도 레 미 - | 솔</dt>
+          <dd>세로줄로 마디를 나눠요. 마디에 음 하나만 쓰면 한 마디 동안 울려요.</dd>
+        </dl>
+      </details>
+    </>
+  )
+}
+
+export function LessonEditor({
+  initial,
+  midi,
+  studio,
+  back,
+  save,
+  choose,
+}: {
+  initial: PersonalSong
+  midi?: Lesson
+  studio: Studio
+  back: () => void
+  save: (song: PersonalSong) => Promise<void>
+  choose: (song: Lesson) => void
+}) {
+  const [name, setName] = useState(initial.name)
+  const [source, setSource] = useState(initial.source)
+  const [saving, setSaving] = useState(false)
+  const [error, fail] = useState('')
+  const [playing, setPlaying] = useState(false)
+  const cancel = useRef<(() => void) | undefined>(undefined)
+  const result = useMemo(() => {
+    if ('file' in source) return { song: midi }
+    if (!source.text.trim()) return {}
+    try {
+      return { song: lesson('', parseMelody(source)) }
+    } catch (e) {
+      return { error: (e as Error).message }
+    }
+  }, [source, midi])
+  const { song } = result
+  const duration = song?.notes.reduce((end, n) => Math.max(end, n.start + n.duration), 0) ?? 0
+  const dirty = name !== initial.name || source !== initial.source
+  function stop() {
+    cancel.current?.()
+    cancel.current = undefined
+    setPlaying(false)
+  }
+  function leave() {
+    if (!saving && (!dirty || window.confirm('저장하지 않은 변경을 버리고 목록으로 돌아갈까요?'))) back()
+  }
+  useEffect(() => {
+    const hide = () => {
+      if (document.hidden) stop()
+    }
+    document.addEventListener('visibilitychange', hide)
+    return () => {
+      document.removeEventListener('visibilitychange', hide)
+      cancel.current?.()
+    }
+  }, [])
+  function listen() {
+    if (!song) return
+    if (playing) return stop()
+    cancel.current = studio.listenOnce(song, (notes) => {
+      if (!notes) {
+        cancel.current = undefined
+        setPlaying(false)
+      }
+    })
+    setPlaying(!!cancel.current)
+    if (!cancel.current) fail('미리 듣기를 시작할 수 없어요. 녹음을 마치고 다시 시도하세요.')
+  }
+  async function submit(play: boolean) {
+    if (!song || saving) return
+    stop()
+    const title = name.trim()
+    if (!title) return fail('곡 제목을 입력하세요.')
+    setSaving(true)
+    try {
+      await save({ ...initial, name: title, source, updated: Date.now() })
+      if (play) choose({ ...song, name: title })
+      else back()
+    } catch {
+      fail('이 브라우저에 저장하지 못했어요. 저장 공간을 확인하거나 저장 없이 연습하세요.')
+      setSaving(false)
+    }
+  }
+  return (
+    <SongDialog close={leave}>
+      <div className="sheet-head">
+        <button className="icon" aria-label="목록으로 돌아가기" onClick={leave}>
+          <ArrowLeft size={20} />
+        </button>
+        <h2 id="lesson-title">
+          {initial.updated ? '연습곡 편집' : midi ? 'MIDI 가져오기' : '텍스트로 만들기'}
+        </h2>
+      </div>
+      <fieldset disabled={saving}>
+        <label>
+          곡 제목
+          <input
+            type="text"
+            maxLength={100}
+            placeholder="곡 이름을 입력하세요"
+            value={name}
+            onChange={(e) => {
+              setName(e.target.value)
+              fail('')
+            }}
+          />
+        </label>
+        {'file' in source ? (
+          <div className="midi-summary">
+            <Music2 size={18} /> {source.file.name} · 연습 파트 {midi?.parts.length}개
+          </div>
+        ) : (
+          <ScoreFields
+            score={source}
+            update={(score) => {
+              stop()
+              fail('')
+              setSource(score)
+            }}
+          />
+        )}
+        {song && 'text' in source && <ScorePreview song={song} duration={duration} playing={playing} />}
+        <div className="score-status" role="status">
+          {song ? (
+            <span>
+              음표 {song.notes.length.toLocaleString()}개 · {Math.ceil(duration)}초
+            </span>
+          ) : (
+            !result.error && <span>멜로디를 입력하거나 예시를 선택하세요.</span>
+          )}
+          {'text' in source && (
+            <small>
+              {source.text.length.toLocaleString()} / {textLimit.toLocaleString()}자
+            </small>
+          )}
+        </div>
+        {(result.error || error) && <p role="alert">{result.error || error}</p>}
+        <div className="buttons">
+          <button disabled={!song || !!studio.snapshot().take} onClick={listen}>
+            {playing ? (
+              <>
+                <Square size={14} />
+                정지
+              </>
+            ) : (
+              <>
+                <Headphones size={16} />
+                미리 듣기
+              </>
+            )}
+          </button>
+          <button disabled={!song} onClick={() => submit(false)}>
+            저장
+          </button>
+          <button disabled={!song} className="primary" onClick={() => submit(true)}>
+            <Play size={14} fill="currentColor" />
+            저장 후 연습
+          </button>
+        </div>
+        {song && (midi || error) && (
+          <button className="full" onClick={() => choose({ ...song, name: name.trim() || '내 연습곡' })}>
+            저장 없이 연습
+          </button>
+        )}
+      </fieldset>
+    </SongDialog>
+  )
+}

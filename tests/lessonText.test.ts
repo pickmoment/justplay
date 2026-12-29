@@ -1,0 +1,90 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { parseMelody, textLimit } from '../src/lessonText'
+import { beginning, cueGroups, lesson, strike } from '../src/pianoLesson'
+
+const parse = (text: string, bpm = 60, beats = 4, division = 4) => parseMelody({ text, bpm, beats, division })
+
+test('quick entry accepts Korean and English pitches and preserves tempo, rests, ties and velocity', () => {
+  const notes = parse('도레미 - | 파#4:8 쉼:8 시♭4:4.@72', 120)
+  assert.deepEqual(notes, parse('C4 D4 E4 - | F♯4:8 R:8 Bb4:4.@72', 120))
+  assert.deepEqual(
+    notes.map((n) => [n.midi, n.start, n.duration]),
+    [
+      [60, 0, 0.5],
+      [62, 0.5, 0.5],
+      [64, 1, 1],
+      [66, 2, 0.25],
+      [70, 2.5, 0.75],
+    ],
+  )
+  assert.equal(notes[0].velocity, 96 / 127)
+  assert.equal(notes.at(-1)!.velocity, 72 / 127)
+  assert.deepEqual(
+    parse('도3 도5 C-1 G9').map((n) => n.midi),
+    [48, 72, 0, 127],
+  )
+})
+
+test('handwritten chord groups count once, preserve separate lengths and work through lesson completion', () => {
+  const notes = parse('([도미솔]:8@100 R:8 솔:4@75)*2 | [C4:2 E4:4@72 G4:8]@90 A4:4 쉼:4')
+  const groups = cueGroups(lesson('화음', notes))
+  assert.deepEqual(groups, [[60, 64, 67], [67], [60, 64, 67], [67], [60, 64, 67], [69]])
+  assert.deepEqual(
+    notes.slice(-4).map((n) => [n.start, n.duration, Math.round(n.velocity * 127)]),
+    [
+      [4, 2, 90],
+      [4, 1, 72],
+      [4, 0.5, 90],
+      [6, 1, 96],
+    ],
+  )
+  assert.equal(groups.flat().reduce((state, n) => strike(groups, state, n), beginning).index, groups.length)
+  assert.deepEqual(
+    parse('[도:4 미:8 솔:4] -').map((n) => n.duration),
+    [2, 0.5, 2],
+  )
+})
+
+test('measure boundaries, chord symbols and nested repeats respect meter and default note length', () => {
+  const chords = parse('(Cmaj7 | G7)*2', 60, 3, 8)
+  assert.deepEqual(
+    chords.map((n) => n.start),
+    [0, 0, 0, 0, 3, 3, 3, 3, 6, 6, 6, 6, 9, 9, 9, 9],
+  )
+  assert.ok(chords.every((n) => n.duration === 3))
+  assert.deepEqual(
+    parse('((도레)*2 쉼)*2', 60, 4, 8).map((n) => n.start),
+    [0, 0.5, 1, 1.5, 2.5, 3, 3.5, 4],
+  )
+  assert.deepEqual(
+    parse('도 레 | 미 파', 60, 3).map((n) => n.start),
+    [0, 1, 3, 4],
+  )
+  assert.deepEqual(
+    parse('G/B').map((n) => n.midi),
+    [59, 67, 74],
+  )
+})
+
+test('invalid or excessively expanded input cannot produce a practice song', () => {
+  for (const text of [
+    '',
+    '쉼 R:4',
+    '도@128',
+    '솔:3',
+    '[C4 C4]',
+    '[도 R]',
+    '[미',
+    '도@',
+    '(도)*129',
+    '((도)*128)*128',
+    '도'.repeat(textLimit + 1),
+    'C10',
+    'A9',
+    '없는음',
+  ]) {
+    assert.throws(() => parse(text), text.slice(0, 40))
+  }
+  for (const bpm of [0, NaN, 20.1, 301]) assert.throws(() => parse('도', bpm))
+})

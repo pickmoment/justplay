@@ -3,7 +3,6 @@ import { deferredDialog } from './deferredDialog'
 import { ChevronDown, Headphones, RotateCcw, Square, X } from 'lucide-react'
 import { beginning, cueGroups, lessonHints, remainingNotes, strike, type Lesson } from './pianoLesson'
 import type { Studio } from './studio'
-import { soundStyle } from './keyboardSounds'
 
 const SongPicker = deferredDialog(() => import('./SongPicker').then((m) => m.SongPicker))
 
@@ -89,11 +88,7 @@ export function usePianoLesson(studio: Studio | undefined, disabled: boolean) {
         onClick={() => {
           if (preview) stop()
           else {
-            const style = soundStyle(studio.snapshot().keyboard.main)
-            const playback = style
-              ? { ...song, notes: song.notes.map((n) => (n.track === 'piano' ? { ...n, style } : n)) }
-              : song
-            cancel.current = studio.listenOnce(playback, (notes) => {
+            cancel.current = studio.listenOnce(song, (notes) => {
               if (!notes) cancel.current = undefined
               setPreview(notes)
             })
@@ -177,6 +172,6 @@ export function usePianoLesson(studio: Studio | undefined, disabled: boolean) {
     upcoming,
     preview,
     picking,
-    picker: studio && picking && <SongPicker current={song?.name} choose={change} close={() => pick(false)} />,
+    picker: studio && picking && <SongPicker studio={studio} choose={change} close={() => pick(false)} />,
   }
 }

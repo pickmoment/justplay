@@ -113,6 +113,16 @@ test('live additions, releases and cancellations affect the next pass without re
   assert.deepEqual(studio.active('piano'), [60, 65])
 })
 
+test('piano lessons score melody notes independently of the chord accompaniment', () => {
+  const { studio } = rig()
+  Object.assign(studio, { s: { ...studio.snapshot(), inStudio: false } })
+  const heard: number[] = []
+  studio.pianoInput = (n) => heard.push(n)
+  studio.perform('piano', 48, 1, undefined, { group: {}, offset: 0, accompaniment: true })()
+  studio.perform('piano', 60, 1)()
+  assert.deepEqual(heard, [60])
+})
+
 test('practice scores only audible strokes at the original audio time despite timer stalls', () => {
   const { studio, advance } = rig(1)
   studio.practice('piano')

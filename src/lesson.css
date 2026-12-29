@@ -8,41 +8,249 @@
   color: #e2d7ff;
   box-shadow: inset 0 0 0 1px var(--accent);
 }
-.lesson-picker .item b {
-  color: #c9b6ff;
+dialog.song-picker {
+  width: min(520px, 94vw);
+}
+.lesson-picker .sheet-head {
+  margin-bottom: 16px;
+}
+.lesson-picker .sheet-head:has(button:first-child) {
+  justify-content: flex-start;
+}
+.lesson-picker .add-song {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+.lesson-picker .buttons button {
+  min-height: 42px;
+}
+.lesson-picker h3 {
+  margin: 22px 0 10px;
+}
+.lesson-picker h3 small {
+  color: var(--lime);
+  margin-left: 4px;
   font-variant-numeric: tabular-nums;
+}
+.lesson-picker .library-empty {
+  margin: 0;
+  border: 1px dashed #464750;
+  border-radius: 10px;
+  padding: 14px;
+  font-size: 13px;
+}
+.lesson-picker .item {
+  gap: 4px;
+}
+.lesson-picker .item b {
+  color: #d7c5ff;
+  background: #383148;
+  border-radius: 8px;
+  padding: 8px;
+  font-size: 12px;
+  white-space: nowrap;
 }
 .lesson-picker .item button > small {
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.lesson-picker .item button:first-child {
+  gap: 10px;
+}
+.lesson-picker .item button:first-child span {
+  font-weight: 640;
+}
+.lesson-picker .item small {
+  font-weight: 500;
+  word-break: keep-all;
+}
+.lesson-picker .built-in svg {
+  color: var(--muted);
 }
 .lesson-picker .item button:hover {
   background: #ffffff08;
 }
-.lesson-picker .primary.full {
-  margin-top: 0;
+.lesson-picker .personal-song .icon {
+  width: 40px;
+  height: 40px;
 }
-.lesson-stages {
+.lesson-picker fieldset {
+  border: none;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.lesson-picker fieldset label {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 5px;
-  margin: 18px 0 10px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  margin: 0;
+  color: #d4d4df;
+  font-size: 13px;
 }
-.lesson-stages button {
-  flex-direction: column;
+.lesson-picker fieldset input:not(.slider),
+.lesson-picker fieldset select,
+.lesson-picker textarea {
+  width: 100%;
+  min-width: 0;
+}
+.score-options {
+  display: grid;
+  grid-template-columns: 1fr 0.87fr 1.1fr;
+  gap: 10px;
+  margin: 14px 0 18px;
+}
+.score-examples,
+.score-status,
+.midi-summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: #b6b7c1;
+}
+.score-examples {
+  flex-wrap: wrap;
+  min-height: 32px;
+  margin-bottom: 6px;
+}
+.lesson-picker .score-examples label {
+  margin-right: auto;
+}
+.score-examples button {
+  padding: 6px 8px;
+  border-radius: 7px;
+  font-size: 12px;
+  color: #d7c5ff;
+}
+.lesson-picker textarea {
+  display: block;
+  padding: 12px;
+  resize: vertical;
+  border: 1px solid #454550;
+  border-radius: 10px;
+  background: #14151b;
+  color: #f5f5fa;
+  font:
+    500 16px/1.65 'Pretendard Variable',
+    sans-serif;
+}
+.lesson-picker textarea:focus {
+  outline: 2px solid var(--accent);
+}
+.score-help {
+  font-size: 13px;
+  margin-top: 8px;
+}
+.score-help summary {
+  padding-block: 5px;
+  color: #cbb6ff;
+  cursor: pointer;
+}
+.score-help dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 9px 14px;
+  margin: 8px 0;
+}
+.score-help dd {
+  margin: 0;
+  color: #b6b7c1;
+  word-break: keep-all;
+}
+.score-preview {
+  position: relative;
+  margin-top: 8px;
+  background: repeating-linear-gradient(#16171e 0 15px, #22232d 15px 16px);
   border-radius: 8px;
-  padding: 9px 0;
-  gap: 3px;
-  font-size: clamp(12px, 3.4vw, 14px);
-  font-weight: 600;
+  overflow: hidden;
+  color: #c6b1ff;
 }
-.lesson-stages small {
-  font-size: 11px;
-  opacity: 0.8;
+.score-preview svg {
+  display: block;
+  width: 100%;
+  height: 64px;
 }
-.lesson-picker .lesson-stages button[aria-pressed='true'] {
-  color: #dbcaff;
-  box-shadow: inset 0 0 0 1px var(--accent);
-  background: #392e50;
+@media (prefers-reduced-motion: no-preference) {
+  .score-preview i {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 2px;
+    background: var(--lime);
+    animation: score-playhead linear 40ms forwards;
+  }
+  @keyframes score-playhead {
+    to {
+      left: 100%;
+    }
+  }
+}
+.score-status {
+  justify-content: space-between;
+  margin: 12px 0;
+}
+.score-status small {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+.midi-summary {
+  overflow-wrap: anywhere;
+  margin-top: 16px;
+}
+.lesson-picker fieldset .buttons {
+  justify-content: flex-end;
+}
+.lesson-picker fieldset .buttons button:first-child {
+  margin-right: auto;
+}
+@media (max-width: 420px) {
+  .lesson-picker .built-in button > small,
+  .lesson-picker .buttons .primary svg {
+    display: none;
+  }
+  .score-options {
+    gap: 6px;
+  }
+  .lesson-picker fieldset select,
+  .lesson-picker fieldset input:not(.slider) {
+    padding-inline: 6px;
+  }
+  .lesson-picker fieldset .buttons {
+    gap: 4px;
+  }
+  .lesson-picker fieldset .buttons button {
+    padding-inline: 7px;
+  }
+  .score-examples label {
+    width: 100%;
+  }
+  .score-examples button {
+    font-size: 11px;
+    padding-inline: 6px;
+  }
+}
+@media (max-height: 700px) {
+  .lesson-picker .sheet-head {
+    margin-bottom: 10px;
+  }
+  .lesson-picker h3 {
+    margin: 14px 0 6px;
+  }
+  .lesson-picker .library-empty {
+    padding: 9px;
+  }
+  .lesson-picker .built-in button:first-child {
+    padding-block: 8px;
+  }
+  .score-options {
+    margin-block: 10px;
+  }
+  .lesson-picker textarea {
+    height: 106px;
+  }
+  .score-preview svg {
+    height: 48px;
+  }
 }
 /* Keep both modes on the same header and octave rows. */
 .free-view .ins .piano-head {
@@ -187,6 +395,9 @@
 }
 .guided .black-row span.hand-sharp {
   visibility: hidden;
+}
+.guided .duo-heading .chord-hold {
+  grid-column: 1 / -1;
 }
 /* The marker is independent of the key face, including repeated notes. */
 .guided .scale-pad[data-upcoming] {

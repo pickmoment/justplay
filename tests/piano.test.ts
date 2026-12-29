@@ -30,7 +30,7 @@ test('C major starts on Q, A, Z at C5, C4, C3 and includes the next tonic', () =
   const rows = scaleKeys(0, 0)
   assert.deepEqual(
     rows.map((row) => row.map((p) => p.key).join('')),
-    ['QWERUIOP', 'ASDFJKL;', 'ZXCVNM,.'],
+    ['QWERUIOP', 'ASDFJKL;', 'ZXCVM,./'],
   )
   assert.deepEqual(
     rows.map((row) => row.map((p) => p.midi)),
@@ -43,8 +43,15 @@ test('C major starts on Q, A, Z at C5, C4, C3 and includes the next tonic', () =
 })
 
 test('split C major starts the bottom right row at C4 and ends the top left row there', () => {
+  const rows = splitScaleKeys(0, 0)
+  assert.deepEqual(rows[2].slice(4), [
+    { key: 'M', midi: 60 },
+    { key: ',', midi: 62 },
+    { key: '.', midi: 64 },
+    { key: '/', midi: 65 },
+  ])
   assert.deepEqual(
-    splitScaleKeys(0, 0).map((row) => row.map((pad) => pad.midi)),
+    rows.map((row) => row.map((pad) => pad.midi)),
     [
       [55, 57, 59, 60, 74, 76, 77, 79],
       [48, 50, 52, 53, 67, 69, 71, 72],
@@ -91,7 +98,7 @@ test('all scales retain both index fingers across octave and semitone changes', 
     const original = scaleKeys(index, 0)
     assert.deepEqual(
       original.map((row) => row[3].key + row[4].key),
-      ['RU', 'FJ', 'VN'],
+      ['RU', 'FJ', 'VM'],
     )
     for (const row of original) {
       assert.equal(row.length, scale.steps.length + 1)
@@ -118,13 +125,13 @@ test('punctuation plays notes in the grid and switches octaves on the classic ke
           .join(''),
       'TYBGH',
     ],
-    [chromaticKeys, ',.'],
-    [easyKeys, ',.'],
+    [chromaticKeys, octaveShortcuts.keyboard.join('')],
+    [easyKeys, octaveShortcuts.keyboard.join('')],
   ]) {
     assert.equal(new Set(keys).size, keys.length)
     for (const key of keys) {
       assert.ok(!Object.hasOwn(holdKeys, key))
-      assert.ok(!(controls + '/[]1').includes(key))
+      assert.ok(!(controls + '[]1').includes(key))
     }
   }
 })
@@ -154,7 +161,7 @@ test('saved octave shortcuts leave all five black keys playable', () => {
 })
 
 test('bottom row plays eight chords with C G Am F under the left hand', () => {
-  assert.equal(chordRow.map((c) => c.key).join(''), 'ZXCVNM,.')
+  assert.equal(chordRow.map((c) => c.key).join(''), 'ZXCVM,./')
   assert.deepEqual(
     chordRow.map((c) => c.name),
     ['C', 'G', 'Am', 'F', 'Dm', 'Em', 'D', 'E'],
@@ -221,6 +228,7 @@ test('both layouts play the same edited progression and preserve the remaining s
 
 test('split melody ascends across rows with middle C at J and never conflicts with chord keys', () => {
   const middle = melodyKeys(0, 0)
+  assert.equal(middle[2].map((n) => n.key).join(''), 'M,./')
   assert.deepEqual(
     middle.map((row) => row.map((n) => n.midi)),
     [
