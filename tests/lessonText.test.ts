@@ -1,9 +1,49 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { melodyPrompt, melodyRequests, parseMelody, textLimit } from '../src/lessonText'
-import { beginning, cueGroups, lesson, strike } from '../src/pianoLesson'
+import { melodyPrompt, melodyRequests, parseMelody, textLimit, textPreview } from '../src/lessonText'
+import { beginning, cueGroups, lesson, playback, strike } from '../src/pianoLesson'
 
 const parse = (text: string, bpm = 60, beats = 4, division = 4) => parseMelody({ text, bpm, beats, division })
+
+test('preview locates consecutive notes, chords, ties and rests in the original text on every repeat', () => {
+  const text = '  (도도, [시♭3 미4:8]:4@80 - |\n F♯4:2 쉼:2)*2'
+  const song = textPreview({ text, bpm: 60, beats: 4, division: 4 })
+  const expected = [
+    ['도', 0, 1],
+    ['도', 1, 2],
+    ['[시♭3 미4:8]:4@80', 2, 3],
+    ['-', 3, 4],
+    ['F♯4:2', 4, 6],
+    ['쉼:2', 6, 8],
+  ]
+  const spans = song.cues.map(({ from, to, start, end }) => [text.slice(from, to), start, end])
+  assert.deepEqual(spans.slice(0, 6), expected)
+  assert.deepEqual(
+    spans.slice(6),
+    expected.map(([value, start, end]) => [value, Number(start) + 8, Number(end) + 8]),
+  )
+  assert.deepEqual(song.cues.map((c) => c.from).slice(0, 2), [3, 4])
+  assert.equal(song.cues[0].from, song.cues[6].from)
+  const paint = playback(song, () => {})
+  assert.deepEqual(paint(15), [])
+  assert.equal(paint(16), null)
+})
+
+test('text cues respect bar padding, longest chord voice and nested repeats', () => {
+  const text = '([C4:2 E4:8] | (솔:8)*2)*2'
+  const song = textPreview({ text, bpm: 120, beats: 3, division: 8 })
+  assert.deepEqual(
+    song.cues.map(({ start, end }) => [start, end]),
+    [
+      [0, 1],
+      [1.5, 1.75],
+      [1.75, 2],
+      [3, 4],
+      [4.5, 4.75],
+      [4.75, 5],
+    ],
+  )
+})
 
 test('AI requests share the syntax, keep drafts private and distinguish full scores from melody only', () => {
   const score = { bpm: 90, beats: 4, division: 4, text: 'F#3:8@36' }

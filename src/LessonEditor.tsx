@@ -2,8 +2,9 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { ArrowLeft, Check, Copy, Headphones, Mic, Music2, Play, Square } from 'lucide-react'
 import { HummingPanel } from './HummingPanel'
-import { melodyPrompt, melodyRequests, parseMelody, textLimit, type TextScore } from './lessonText'
-import { lesson, type Lesson } from './pianoLesson'
+import { MelodyArea } from './MelodyArea'
+import { melodyPrompt, melodyRequests, textPreview, textLimit, type TextScore } from './lessonText'
+import { lessonDuration, type Lesson, type TextCue } from './pianoLesson'
 import type { Studio } from './studio'
 
 export type PersonalSong = {
@@ -122,10 +123,12 @@ function CopySyntax({ prompt }: { prompt: string }) {
 
 function ScoreFields({
   score,
+  cue,
   update,
   hum,
 }: {
   score: TextScore
+  cue?: TextCue
   update: (score: TextScore) => void
   hum: () => void
 }) {
@@ -179,7 +182,8 @@ function ScoreFields({
             </button>
           ))}
       </div>
-      <textarea
+      <MelodyArea
+        cue={cue}
         id="melody-text"
         spellCheck={false}
         rows={5}
@@ -248,18 +252,19 @@ export function LessonEditor({
   const [saving, setSaving] = useState(false)
   const [error, fail] = useState('')
   const [playing, setPlaying] = useState(false)
+  const [cue, setCue] = useState<TextCue>()
   const cancel = useRef<(() => void) | undefined>(undefined)
   const result = useMemo(() => {
     if ('file' in source) return { song: midi }
     if (!source.text.trim()) return {}
     try {
-      return { song: lesson('', parseMelody(source)) }
+      return { song: textPreview(source) }
     } catch (e) {
       return { error: (e as Error).message }
     }
   }, [source, midi])
   const { song } = result
-  const duration = song?.notes.reduce((end, n) => Math.max(end, n.start + n.duration), 0) ?? 0
+  const duration = song ? lessonDuration(song) : 0
   function stop() {
     cancel.current?.()
     cancel.current = undefined
@@ -286,7 +291,8 @@ export function LessonEditor({
   function listen() {
     if (!song) return
     if (playing) return stop()
-    cancel.current = studio.listenOnce(song, (notes) => {
+    cancel.current = studio.listenOnce(song, (notes, current) => {
+      setCue(current)
       if (!notes) {
         cancel.current = undefined
         setPlaying(false)
@@ -355,6 +361,7 @@ export function LessonEditor({
         ) : (
           <ScoreFields
             score={source}
+            cue={cue}
             hum={() => {
               if (studio.snapshot().take) return fail('녹음을 마친 뒤 허밍 채보를 시작하세요.')
               if (!Number.isInteger(source.bpm) || source.bpm < 20 || source.bpm > 300)

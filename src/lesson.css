@@ -175,17 +175,39 @@ dialog.song-picker {
 .lesson-picker .hum-panel .buttons button {
   padding-inline: 7px;
 }
+.lesson-picker textarea,
+.melody-highlight {
+  padding: 12px;
+  font:
+    500 16px/1.65 'Pretendard Variable',
+    sans-serif;
+  letter-spacing: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+.melody-area {
+  position: relative;
+}
+.melody-highlight {
+  position: absolute;
+  inset: 1px;
+  pointer-events: none;
+  overflow: hidden;
+  color: transparent;
+}
+.melody-highlight mark {
+  border-radius: 4px;
+  color: #202b0f;
+  background: var(--lime);
+  box-shadow: 0 0 0 1px var(--lime);
+}
 .lesson-picker textarea {
   display: block;
-  padding: 12px;
   resize: vertical;
   border: 1px solid #454550;
   border-radius: 10px;
   background: #14151b;
   color: #f5f5fa;
-  font:
-    500 16px/1.65 'Pretendard Variable',
-    sans-serif;
 }
 .lesson-picker textarea:focus {
   outline: 2px solid var(--accent);

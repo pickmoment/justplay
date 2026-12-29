@@ -4,7 +4,7 @@ import { loadKeyboardSounds, saveKeyboardSounds, soundStyle, type KeyboardSounds
 import { loadDrumVolumes, saveDrumVolumes, type DrumVolumes } from './drums'
 import { LiveTake, maxTakeBars } from './liveTake'
 import { loadGuitarSettings } from './guitar'
-import { playback, type Lesson } from './pianoLesson'
+import { playback, type Lesson, type TextCue } from './pianoLesson'
 import { type Project, type Note, type Track, type StrikeTiming, audible } from './types'
 import { NoteSchedule } from './noteSchedule'
 import { clamp, uid, demoProject, emptyProject } from './project'
@@ -255,7 +255,7 @@ export class Studio {
     this.releaseAll()
     this.update({ review: undefined })
   }
-  listenOnce(song: Lesson, show: (notes: number[] | null) => void) {
+  listenOnce(song: Lesson, show: (notes: number[] | null, cue?: TextCue) => void) {
     if (this.s.inStudio || this.s.take || !this.ready()) return
     this.stopExample?.()
     this.drumLoop.stop()
@@ -271,15 +271,23 @@ export class Studio {
       if (remaining > 0) engine.play(n.track, n.midi, n.velocity, Math.max(at, now), remaining, style)
     })
     let previous = ''
+    const cues = song.cues ?? []
+    let index = 0
+    let previousCue: TextCue | undefined
     const tick = () => {
-      const active = frame(this.audioTime() - start)
+      const time = this.audioTime() - start
+      const active = frame(time)
+      // Adjacent notes can have identical pitches. Rests and ties also have their own text.
+      while (index < cues.length && cues[index].end <= time) index++
+      const cue = cues[index]?.start <= time ? cues[index] : undefined
       if (!active) {
         window.clearInterval(timer)
         this.stopExample = undefined
         show(null)
-      } else if (active.join() !== previous) {
+      } else if (cue !== previousCue || active.join() !== previous) {
         previous = active.join()
-        show(active)
+        previousCue = cue
+        show(active, cue)
       }
     }
     const timer = window.setInterval(tick, 20)

@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, Headphones, Mic, Square } from 'lucide-react'
 import { captureHum, maxHumSeconds } from './humCapture'
 import { humText, humTones, type PitchFrame } from './humming'
-import { parseMelody, textLimit, type TextScore } from './lessonText'
+import { textPreview, textLimit, type TextScore } from './lessonText'
+import { MelodyArea } from './MelodyArea'
 import { pitch } from './performance'
-import { lesson } from './pianoLesson'
+import type { TextCue } from './pianoLesson'
 import type { Studio } from './studio'
 
 export function HummingPanel({
@@ -24,10 +25,14 @@ export function HummingPanel({
   const [division, setDivision] = useState<8 | 16>(score.division >= 16 ? 16 : 8)
   const [error, fail] = useState('')
   const [playing, setPlaying] = useState(false)
+  const [cue, setCue] = useState<TextCue>()
   const mic = useRef<AbortController | null>(null)
   const frames = useRef<PitchFrame[]>([])
   const preview = useRef<(() => void) | undefined>(undefined)
-  const text = humText(tones, score.bpm, score.beats, division)
+  const text = useMemo(
+    () => humText(tones, score.bpm, score.beats, division),
+    [tones, score.bpm, score.beats, division],
+  )
   const original = score.text.trimEnd()
   const appended = original + (original.endsWith('|') ? '\n' : ' |\n') + text
   const beat = Math.floor((sample.time * score.bpm) / 60) % score.beats
@@ -88,8 +93,9 @@ export function HummingPanel({
 
   function listen() {
     if (playing) return preview.current?.()
-    const song = lesson('', parseMelody({ ...score, text }))
-    preview.current = studio.listenOnce(song, (notes) => {
+    const song = textPreview({ ...score, text })
+    preview.current = studio.listenOnce(song, (notes, current) => {
+      setCue(current)
       if (!notes) setPlaying(false)
     })
     setPlaying(!!preview.current)
@@ -154,7 +160,7 @@ export function HummingPanel({
                 <option value="16">16분음표</option>
               </select>
             </label>
-            <textarea aria-label="채보 결과" rows={3} value={text} readOnly />
+            <MelodyArea cue={cue} aria-label="채보 결과" rows={3} value={text} readOnly />
             {original && appended.length > textLimit && <p role="alert">이어 붙이면 글자 수 제한을 넘어요.</p>}
             <div className="buttons">
               <button onClick={listen}>

@@ -1,12 +1,14 @@
 import type { PerformanceNote } from './midi'
 import type { Project } from './types'
 
+export type TextCue = { from: number; to: number; start: number; end: number }
 export type Lesson = {
   name: string
   notes: PerformanceNote[]
   parts: string[]
   selected: string
   combined: boolean
+  cues?: TextCue[]
 }
 export function lesson(name: string, notes: PerformanceNote[]): Lesson {
   const playable = notes.filter((n) => n.track !== 'drums' && n.velocity > 0)
@@ -108,11 +110,15 @@ export function lessonPitches(pitches: number[], targets: number[]) {
   return result
 }
 
+export function lessonDuration(song: Lesson) {
+  return song.cues?.at(-1)?.end ?? song.notes.reduce((max, n) => Math.max(max, n.start + n.duration), 0)
+}
+
 // Audio is scheduled slightly ahead, while highlights follow the actual playhead.
 export function playback(song: Lesson, play: (note: PerformanceNote) => void) {
   let next = 0
   let active: PerformanceNote[] = []
-  const end = song.notes.reduce((max, n) => Math.max(max, n.start + n.duration), 0)
+  const end = lessonDuration(song)
   return (time: number) => {
     if (time >= end) return null
     while (next < song.notes.length && song.notes[next].start <= time + 0.09) {

@@ -31,14 +31,29 @@ export async function captureHum(signal: AbortSignal, frame: (sample: PitchFrame
     if (context.state !== 'running') throw Error('오디오를 시작하지 못했어요. 다시 시도하세요.')
     const mic = context.createMediaStreamSource(stream)
     const analyser = context.createAnalyser()
-    analyser.fftSize = 2 ** Math.ceil(Math.log2(context.sampleRate * 0.044))
-    mic.connect(analyser)
+    const rate = context.sampleRate
+    // Leave enough history to process missed hops after a delayed UI timer.
+    analyser.fftSize = Math.min(32768, 2 ** Math.ceil(Math.log2(rate * 0.16)))
+    const lowCut = context.createBiquadFilter()
+    lowCut.type = 'highpass'
+    lowCut.frequency.value = 75
+    const highCut = context.createBiquadFilter()
+    highCut.frequency.value = 2000
+    mic.connect(lowCut).connect(highCut).connect(analyser)
     const samples = new Float32Array(analyser.fftSize)
     const start = context.currentTime
+    const hop = frameMs / 1000
+    let next = hop
     frame({ time: 0, midi: null })
     timer = window.setInterval(() => {
+      const elapsed = context.currentTime - start
+      if (elapsed < next) return
       analyser.getFloatTimeDomainData(samples)
-      frame({ time: context.currentTime - start, midi: voicePitch(samples, context.sampleRate) })
+      next = Math.max(next, elapsed - samples.length / rate + 0.045)
+      for (; next <= elapsed; next += hop) {
+        const end = samples.length - Math.round((elapsed - next) * rate)
+        frame({ time: next, midi: voicePitch(samples.subarray(0, end), rate) })
+      }
     }, frameMs)
   } catch (error) {
     signal.removeEventListener('abort', release)

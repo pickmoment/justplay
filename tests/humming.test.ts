@@ -20,6 +20,60 @@ test('voice pitch follows the fundamental at common microphone sample rates', ()
   }
 })
 
+test('a stronger second harmonic does not displace a weak fundamental by one octave', () => {
+  const rate = 48000
+  for (const midi of [45, 52, 57, 60, 69]) {
+    const hz = 440 * 2 ** ((midi - 69) / 12)
+    const signal = Float32Array.from({ length: 4096 }, (_, i) => {
+      const phase = (2 * Math.PI * hz * i) / rate
+      return 0.02 * Math.sin(phase) + 0.1 * Math.sin(phase * 2)
+    })
+    const found = voicePitch(signal, rate)
+    assert.ok(found !== null && Math.abs(found - midi) < 0.2, `note ${midi} detected as ${found}`)
+  }
+})
+
+test('wide vibrato and a brief octave glitch stay on pitch without losing a half step', () => {
+  const frames = Array.from({ length: 100 }, (_, i) => ({
+    time: i / 50,
+    midi: (i < 50 ? 60 : 61) + 0.83 * Math.sin((2 * Math.PI * i) / 10) + (i === 25 ? 12 : 0),
+  }))
+  assert.deepEqual(
+    humTones(frames).map((n) => n.midi),
+    [60, 61],
+  )
+})
+
+test('short articulation gaps separate repeated notes without adding a rest', () => {
+  const frames = Array.from({ length: 50 }, (_, i) => ({
+    time: i / 50,
+    midi: i >= 21 && i < 25 ? null : 60,
+  }))
+  assert.equal(humText(humTones(frames), 120, 4, 8), 'C4:4 C4:4')
+})
+
+test('a short breath can be a sixteenth rest without forcing an eighth rest', () => {
+  const notes = [
+    { start: 0, end: 0.36, midi: 60 },
+    { start: 0.5, end: 0.75, midi: 60 },
+    { start: 1, end: 1.5, midi: 62 },
+  ]
+  assert.equal(humText(notes, 120, 4, 8), 'C4:4 C4:8 R:8 D4:4')
+  assert.equal(humText(notes, 120, 4, 16), 'C4:8. R:16 C4:8 R:8 D4:4')
+})
+
+test('a steady small tempo mismatch does not insert extra beats into an even phrase', () => {
+  for (const spacing of [0.475, 0.525]) {
+    const notes = Array.from({ length: 12 }, (_, i) => ({
+      start: i * spacing,
+      end: (i + 1) * spacing,
+      midi: 60 + 2 * (i % 2),
+    }))
+    const text = humText(notes, 120, 4, 8)
+    assert.equal(text, 'C4:4 D4:4 C4:4 D4:4 | C4:4 D4:4 C4:4 D4:4 | C4:4 D4:4 C4:4 D4:4')
+  }
+})
+
 test('a softly sung phrase with vibrato and background noise survives analysis and quantization', () => {
   const rate = 48000
   const audio = new Float32Array(rate * 3)
