@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { melodyPrompt, melodyRequests, parseMelody, textLimit, textPreview } from '../src/lessonText'
+import {
+  melodyPrompt,
+  melodyRequests,
+  parseMelody,
+  scoreMeter,
+  textLimit,
+  textMeters,
+  textPreview,
+} from '../src/lessonText'
 import { beginning, cueGroups, lesson, playback, strike } from '../src/pianoLesson'
 
 const parse = (text: string, bpm = 60, beats = 4, division = 4) => parseMelody({ text, bpm, beats, division })
@@ -67,20 +75,45 @@ test('AI requests share the syntax, keep drafts private and distinguish full sco
 })
 
 test('AI instructions include the selected settings and a playable two-bar example without draft notes', () => {
-  for (const beats of [2, 3, 4]) {
+  for (const { beats, beatUnit } of textMeters) {
     for (const division of [2, 4, 8, 16, 32]) {
-      const score = { bpm: 105, beats, division, text: 'F#3:8@36' }
+      const score = { bpm: 105, beats, beatUnit, division, text: 'F#3:8@36' }
       const prompt = melodyPrompt(score)
-      assert.ok(prompt.includes(`105 BPM, ${beats}/4박자, 기본 길이 ${division}분음표`))
+      assert.ok(prompt.includes(`105 BPM, ${beats}/${beatUnit}박자, 기본 길이 ${division}분음표`))
       assert.ok(!prompt.includes(score.text))
       const bars = prompt.trim().split('\n').at(-1)!.split('|')
       assert.equal(bars.length, 2)
       for (const bar of bars) {
-        const last = parse(bar, 60, beats, division).at(-1)!
-        assert.equal(last.start + last.duration, beats)
+        const last = parseMelody({ ...score, text: bar, bpm: 60 }).at(-1)!
+        assert.equal(last.start + last.duration, (beats * 4) / beatUnit)
       }
     }
   }
+})
+
+test('meter controls bar padding and full-bar notes without changing the quarter-note tempo', () => {
+  for (const [beats, beatUnit, quarters, pulses] of [
+    [2, 2, 4, 2],
+    [3, 8, 1.5, 3],
+    [6, 8, 3, 2],
+    [9, 8, 4.5, 3],
+    [12, 8, 6, 4],
+  ]) {
+    const score = { text: '도:4 | 미 | 솔:8', bpm: 120, beats, beatUnit, division: 16 }
+    assert.equal(scoreMeter(score).pulses, pulses)
+    assert.deepEqual(
+      parseMelody(score).map((note) => [note.start, note.duration]),
+      [
+        [0, 0.5],
+        [quarters / 2, quarters / 2],
+        [quarters, 0.25],
+      ],
+    )
+  }
+  const legacy = { text: '도 | 솔', bpm: 60, beats: 3, division: 8 }
+  assert.deepEqual(parseMelody(legacy), parseMelody({ ...legacy, beatUnit: 4 }))
+  assert.throws(() => parseMelody({ ...legacy, beatUnit: 2 }))
+  assert.throws(() => parseMelody({ ...legacy, beats: 6 }))
 })
 
 test('quick entry accepts Korean and English pitches and preserves tempo, rests, ties and velocity', () => {

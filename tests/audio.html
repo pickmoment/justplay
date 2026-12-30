@@ -36,7 +36,15 @@
     assert(rms(await play('piano', 60)) > .001, 'Notes sound during sample loading')
     await preloadSamples()
     assert(true, 'All local recordings decode')
-    for (const program of [14, 114, 98, 77, 46, 88]) {
+    for (const program of [42, 68]) {
+      const note = await render(engine => engine.play('piano', 60, .8, 0, 3.5, 'keys:' + program), 4.5)
+      assert(rms(note, .1, .3) > .001 && rms(note, 3, 3.5) > .001 && rms(note, 4.3) === 0,
+        'Program ' + program + ' sustains across loop boundaries until release')
+    }
+    const pluck = await render(engine => engine.play('piano', 60, .8, 0, 4, 'keys:107'), 4)
+    assert(rms(pluck, 0, .2) > rms(pluck, 1, 1.2) * 3 && rms(pluck, 1, 1.2) > .001 && rms(pluck, 3.1) === 0,
+      'Gayageum attack decays without retriggering the pluck')
+    for (const program of [14, 114, 98, 79, 46, 88]) {
       const note = await render(engine => {
         const release = engine.play('piano', 60, .8, 0, undefined, 'keys:' + program)
         release(3)

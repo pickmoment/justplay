@@ -135,11 +135,11 @@ function tickLength(notes: Tone[], expected: number) {
 }
 
 // Quantize against the first sung onset, so rounding each note does not drift.
-export function humText(notes: Tone[], bpm: number, beats: number, division: 8 | 16) {
+export function humText(notes: Tone[], bpm: number, quartersPerBar: number, division: 8 | 16) {
   if (!notes.length) return ''
   const tick = tickLength(notes, 240 / (bpm * division))
   const ticks = (time: number) => Math.round((time - notes[0].start) / tick)
-  const bar = (beats * division) / 4
+  const bar = (quartersPerBar * division) / 4
   const text: string[] = []
   let position = 0
   function write(symbol: string, until: number) {

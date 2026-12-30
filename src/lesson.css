@@ -129,6 +129,10 @@ dialog.song-picker {
   color: var(--lime);
   min-height: 34px;
 }
+.score-examples .copy-melody {
+  min-width: 90px;
+  min-height: 34px;
+}
 .hum-panel p {
   margin: 10px 0;
 }
@@ -222,6 +226,7 @@ dialog.song-picker {
   padding: 6px 8px;
   font-size: 14px;
 }
+.score-options small,
 .score-request small {
   grid-column: 1 / -1;
   color: #b6b7c1;
@@ -234,6 +239,8 @@ dialog.song-picker {
 }
 .manual-syntax {
   grid-column: 1 / -1;
+  flex-basis: 100%;
+  min-width: 0;
 }
 .manual-syntax p {
   margin: 0 0 6px;
@@ -324,7 +331,7 @@ dialog.song-picker {
   .lesson-picker fieldset .buttons button {
     padding-inline: 7px;
   }
-  .score-examples label {
+  .score-examples:not(:has(.copy-melody)) label {
     flex: 1 0 55%;
   }
   .score-examples button {

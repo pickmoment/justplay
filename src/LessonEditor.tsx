@@ -3,7 +3,15 @@ import { createPortal } from 'react-dom'
 import { ArrowLeft, Check, Copy, Headphones, Mic, Music2, Play, Square } from 'lucide-react'
 import { HummingPanel } from './HummingPanel'
 import { MelodyArea } from './MelodyArea'
-import { melodyPrompt, melodyRequests, textPreview, textLimit, type TextScore } from './lessonText'
+import {
+  melodyPrompt,
+  melodyRequests,
+  scoreMeter,
+  textMeters,
+  textPreview,
+  textLimit,
+  type TextScore,
+} from './lessonText'
 import { lessonDuration, type Lesson, type TextCue } from './pianoLesson'
 import type { Studio } from './studio'
 
@@ -41,11 +49,20 @@ export function SongDialog({ children, close }: { children: ReactNode; close?: (
   )
 }
 
-const examples = [
-  ['계이름', '도 레 미 도 | 미 파 솔 -'],
-  ['음이름', 'C4:8 D4:8 E4:4 G4:4 E4:4 | D4:4. E4:8 C4:2'],
-  ['화음과 반복', '([도 미 솔]:8@100 R:8 솔:4@75)*2 | [C4:2 E4:4@72 G4:8]@90 A4:4 쉼:4'],
-]
+function scoreExamples({ beats, beatUnit, label, example }: ReturnType<typeof scoreMeter>) {
+  const solfege = example.replace(/([A-G])4/g, (_, note) => '도레미파솔라시'['CDEFGAB'.indexOf(note)])
+  const half = beatUnit * 2
+  return [
+    ['계이름', label === '4/4' ? '도 레 미 도 | 미 파 솔 -' : solfege],
+    ['음이름', example],
+    [
+      '화음과 반복',
+      label === '4/4'
+        ? '([도 미 솔]:8@100 R:8 솔:4@75)*2 | [C4:2 E4:4@72 G4:8]@90 A4:4 쉼:4'
+        : `([도 미 솔]:${half}@100 솔:${half}@75)*${beats} | [C4 E4 G4]`,
+    ],
+  ]
+}
 
 function ScorePreview({ song, duration, playing }: { song: Lesson; duration: number; playing: boolean }) {
   const path = useMemo(() => {
@@ -71,9 +88,10 @@ function ScorePreview({ song, duration, playing }: { song: Lesson; duration: num
   )
 }
 
-function CopySyntax({ prompt }: { prompt: string }) {
+function CopyText({ text, melody = false }: { text: string; melody?: boolean }) {
   const [status, setStatus] = useState<'idle' | 'copied' | 'manual'>('idle')
   const manual = useRef<HTMLTextAreaElement>(null)
+  const label = melody ? '전체 복사' : 'AI용 문법 복사'
   useEffect(() => {
     if (status !== 'copied') return
     const timer = window.setTimeout(() => setStatus('idle'), 2500)
@@ -81,7 +99,7 @@ function CopySyntax({ prompt }: { prompt: string }) {
   }, [status])
   async function copy() {
     try {
-      await navigator.clipboard.writeText(prompt)
+      await navigator.clipboard.writeText(text)
       setStatus('copied')
     } catch {
       setStatus('manual')
@@ -92,12 +110,19 @@ function CopySyntax({ prompt }: { prompt: string }) {
     <>
       <button
         type="button"
-        className="copy-syntax"
-        title="선택한 요청과 입력 문법을 복사합니다. 곡 제목과 작성 중인 멜로디는 포함되지 않습니다."
+        className={melody ? 'copy-melody' : 'copy-syntax'}
+        title={
+          melody
+            ? '멜로디 텍스트 전체를 복사합니다.'
+            : '선택한 요청과 입력 문법을 복사합니다. 곡 제목과 작성 중인 멜로디는 포함되지 않습니다.'
+        }
         onClick={copy}
+        onBlur={() => {
+          if (status === 'copied') setStatus('idle')
+        }}
       >
         {status === 'copied' ? <Check size={15} /> : <Copy size={15} />}
-        <span aria-live="polite">{status === 'copied' ? '복사했어요' : 'AI용 문법 복사'}</span>
+        <span aria-live="polite">{status === 'copied' ? '복사했어요' : label}</span>
       </button>
       {status === 'manual' && (
         <div className="manual-syntax">
@@ -106,9 +131,9 @@ function CopySyntax({ prompt }: { prompt: string }) {
             ref={manual}
             readOnly
             autoFocus
-            aria-label="AI용 멜로디 입력 문법"
+            aria-label={melody ? '복사할 멜로디 전체' : 'AI용 멜로디 입력 문법'}
             rows={4}
-            value={prompt}
+            value={text}
             onFocus={(e) => e.currentTarget.select()}
             onClick={(e) => e.currentTarget.select()}
           />
@@ -133,6 +158,7 @@ function ScoreFields({
   hum: () => void
 }) {
   const [request, setRequest] = useState(melodyRequests[0])
+  const meter = scoreMeter(score)
   return (
     <>
       <div className="score-options">
@@ -148,11 +174,15 @@ function ScoreFields({
         </label>
         <label>
           박자
-          <select value={score.beats} onChange={(e) => update({ ...score, beats: Number(e.target.value) })}>
-            {[2, 3, 4].map((n) => (
-              <option key={n} value={n}>
-                {n}/4
-              </option>
+          <select
+            value={meter.label}
+            onChange={(e) => {
+              const { beats, beatUnit } = textMeters[e.currentTarget.selectedIndex]
+              update({ ...score, beats, beatUnit })
+            }}
+          >
+            {textMeters.map(({ label }) => (
+              <option key={label}>{label}</option>
             ))}
           </select>
         </label>
@@ -169,18 +199,26 @@ function ScoreFields({
             ))}
           </select>
         </label>
+        {meter.beatUnit !== 4 && (
+          <small>
+            BPM은 4분음표 기준 · 한 마디는 {meter.beatUnit}분음표 {meter.beats}개
+          </small>
+        )}
       </div>
       <div className="score-examples">
         <label htmlFor="melody-text">멜로디</label>
         <button type="button" className="hum-open" onClick={hum}>
           <Mic size={15} /> 허밍 채보
         </button>
-        {!score.text.trim() &&
-          examples.map(([label, text]) => (
+        {score.text.trim() ? (
+          <CopyText key={score.text} text={score.text} melody />
+        ) : (
+          scoreExamples(meter).map(([label, text]) => (
             <button key={label} onClick={() => update({ ...score, text })}>
               {label} 예시
             </button>
-          ))}
+          ))
+        )}
       </div>
       <MelodyArea
         cue={cue}
@@ -188,7 +226,7 @@ function ScoreFields({
         spellCheck={false}
         rows={5}
         value={score.text}
-        placeholder={'도 레 미 도 | 미 파 솔 -\nC4:8 D4:8 E4:4 G4:2'}
+        placeholder={meter.label === '4/4' ? '도 레 미 도 | 미 파 솔 -\nC4:8 D4:8 E4:4 G4:2' : meter.example}
         onChange={(e) => update({ ...score, text: e.target.value })}
       />
       <div className="score-request">
@@ -202,9 +240,9 @@ function ScoreFields({
             <option key={label}>{label}</option>
           ))}
         </select>
-        <CopySyntax
-          key={`${request.label}-${score.bpm}-${score.beats}-${score.division}`}
-          prompt={melodyPrompt(score, request)}
+        <CopyText
+          key={`${request.label}-${score.bpm}-${meter.label}-${score.division}`}
+          text={melodyPrompt(score, request)}
         />
         <small id="request-hint">{request.hint}</small>
       </div>

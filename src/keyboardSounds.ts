@@ -10,7 +10,10 @@ const standardSounds = [
   { program: 21, name: '아코디언', release: 0.038 },
   { program: 48, name: '스트링', release: 0.125 },
   { program: 40, name: '바이올린', release: 0.056 },
+  { program: 42, name: '첼로', release: 0.081 },
+  { program: 107, name: '가야금', release: 0.14 },
   { program: 73, name: '플루트', release: 0.043 },
+  { program: 68, name: '오보에', release: 0.046 },
   { program: 65, name: '색소폰', release: 0.039 },
   { program: 10, name: '오르골', release: 0.17 },
   { program: 108, name: '칼림바', release: 0.115 },
@@ -20,7 +23,7 @@ const meditationSounds = [
   { program: 14, name: '싱잉볼', release: 0.64 },
   { program: 114, name: '핸드팬', release: 0.37 },
   { program: 98, name: '크리스털 벨', release: 0.52 },
-  { program: 77, name: '대나무 피리', release: 0.24 },
+  { program: 79, name: '오카리나', release: 0.21 },
   { program: 46, name: '하프', release: 0.39 },
   { program: 88, name: '명상 패드', release: 0.56 },
 ]
@@ -30,8 +33,9 @@ export const keyboardSoundGroups = [
 ]
 export const keyboardSounds = keyboardSoundGroups.flatMap((group) => group.sounds)
 export type KeyboardSounds = { main: number; left?: number }
-export const keyboardSound = (program: number) =>
-  keyboardSounds.find((sound) => sound.program === program) ?? keyboardSounds[0]
+// Older recordings and saved hand settings use 77 for the retired bamboo flute.
+const findSound = (program: number) => keyboardSounds.find((s) => s.program === (program === 77 ? 79 : program))
+export const keyboardSound = (program: number) => findSound(program) ?? keyboardSounds[0]
 export const soundStyle = (program: number) => (program ? 'keys:' + program : undefined)
 export const soundProgram = (style?: string) =>
   style?.startsWith('keys:') ? keyboardSound(Number(style.slice(5))).program : 0
@@ -42,7 +46,8 @@ export function loadKeyboardSounds(): KeyboardSounds {
     const saved = JSON.parse(localStorage.getItem(preference) ?? 'null')
     if (saved) {
       const main = keyboardSound(saved.main).program
-      return keyboardSounds.some((s) => s.program === saved.left) ? { main, left: saved.left } : { main }
+      const left = findSound(saved.left)
+      return left ? { main, left: left.program } : { main }
     }
   } catch {
     // The original piano needs no stored preference.
@@ -65,8 +70,7 @@ export function keyboardSample(program: number, midi: number) {
   let index = 0
   const count = program === 65 ? 13 : roots.length
   while (index + 1 < count && midi > (roots[index] + roots[index + 1]) / 2) index++
-  // Only the synthesized bamboo flute and meditation pad have a fixed loop.
-  const end = loopEndFrames[program]?.[index] ?? (program === 77 || program === 88 ? 81600 : 0)
+  const end = loopEndFrames[program]?.[index] ?? (program === 88 ? 81600 : 0)
   return {
     root: roots[index],
     index,

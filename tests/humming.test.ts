@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { humText, humTones, voicePitch, type PitchFrame } from '../src/humming'
-import { parseMelody } from '../src/lessonText'
+import { parseMelody, textMeters } from '../src/lessonText'
 
 function tone(midi: number, rate: number) {
   const frequency = 440 * 2 ** ((midi - 69) / 12)
@@ -134,6 +134,19 @@ test('humming suppresses jitter and short dropouts, preserves rests and separate
   sing(10, null)
   const notes = humTones(frames)
   assert.equal(humText(notes, 120, 4, 8), 'C4:4 D4:4 R:4 D4:8 E4:8')
+})
+
+test('hummed notes split and tie at the selected bar length on either grid', () => {
+  for (const { beats, beatUnit, quarters } of textMeters) {
+    for (const division of [8, 16] as const) {
+      const end = (beats * 2) / beatUnit + 0.25
+      const text = humText([{ midi: 60, start: 0, end }], 120, quarters, division)
+      assert.ok(text.endsWith('| -:8'), text)
+      const notes = parseMelody({ text, beats, beatUnit, bpm: 120, division })
+      assert.equal(notes.length, 1)
+      assert.equal(notes[0].duration, end)
+    }
+  }
 })
 
 test('quantized notes round-trip through the melody parser with ties across bar lines', () => {

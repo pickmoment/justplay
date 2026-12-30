@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, Headphones, Mic, Square } from 'lucide-react'
 import { captureHum, maxHumSeconds } from './humCapture'
 import { humText, humTones, type PitchFrame } from './humming'
-import { textPreview, textLimit, type TextScore } from './lessonText'
+import { scoreMeter, textPreview, textLimit, type TextScore } from './lessonText'
 import { MelodyArea } from './MelodyArea'
 import { pitch } from './performance'
 import type { TextCue } from './pianoLesson'
@@ -29,13 +29,14 @@ export function HummingPanel({
   const mic = useRef<AbortController | null>(null)
   const frames = useRef<PitchFrame[]>([])
   const preview = useRef<(() => void) | undefined>(undefined)
+  const { label, quarters, pulses } = scoreMeter(score)
   const text = useMemo(
-    () => humText(tones, score.bpm, score.beats, division),
-    [tones, score.bpm, score.beats, division],
+    () => humText(tones, score.bpm, quarters, division),
+    [tones, score.bpm, quarters, division],
   )
   const original = score.text.trimEnd()
   const appended = original + (original.endsWith('|') ? '\n' : ' |\n') + text
-  const beat = Math.floor((sample.time * score.bpm) / 60) % score.beats
+  const beat = Math.floor((sample.time * score.bpm * pulses) / (60 * quarters)) % pulses
   const liveNote = sample.midi === null ? '듣는 중' : pitch(Math.round(sample.midi))
 
   function finish() {
@@ -114,10 +115,10 @@ export function HummingPanel({
         <p>반주 없이 한 번에 한 음씩 불러 주세요. 같은 음을 반복할 때는 잠깐씩 끊어 주세요.</p>
         <div className="hum-meter">
           <span>
-            {score.bpm} BPM · {score.beats}/4박자
+            {score.bpm} BPM · {label}박자
           </span>
           <div className="hum-beats" aria-hidden="true">
-            {Array.from({ length: score.beats }, (_, i) => (
+            {Array.from({ length: pulses }, (_, i) => (
               <i key={i} className={phase === 'listening' && beat === i ? 'current' : ''} />
             ))}
           </div>

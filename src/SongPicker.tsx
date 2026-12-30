@@ -5,7 +5,7 @@ import { readPerformance } from './midi'
 import { practiceSongs, practiceProject, practiceStages } from './practiceSongs'
 import { LessonEditor, SongDialog, type PersonalSong } from './LessonEditor'
 import { createStore } from './indexedStore'
-import { parseMelody } from './lessonText'
+import { parseMelody, scoreMeter } from './lessonText'
 import { uid } from './project'
 import type { Studio } from './studio'
 
@@ -143,7 +143,7 @@ export function SongPicker({
               <small>
                 {'file' in song.source
                   ? 'MIDI'
-                  : '텍스트 · ' + song.source.beats + '/4 · ' + song.source.bpm + ' BPM'}
+                  : `텍스트 · ${scoreMeter(song.source).label} · ${song.source.bpm} BPM`}
               </small>
             </span>
           </button>

@@ -6,7 +6,37 @@ export type TextScore = {
   text: string
   bpm: number
   beats: number
+  beatUnit?: number
   division: number
+}
+
+// Older scores store only the numerator. Playback and note lengths use quarter notes throughout.
+function meter(beats: number, beatUnit: number, example: string) {
+  return {
+    beats,
+    beatUnit,
+    label: `${beats}/${beatUnit}`,
+    quarters: (beats * 4) / beatUnit,
+    pulses: beatUnit === 8 && beats >= 6 ? beats / 3 : beats,
+    example,
+  }
+}
+
+export const textMeters = [
+  meter(2, 2, 'C4:2 E4:4 G4:4 | D4:2 C4:2'),
+  meter(2, 4, 'C4:8 D4:8 E4:4 | D4:4. C4:8'),
+  meter(3, 4, 'C4:8 D4:8 E4:4 G4:4 | D4:4. E4:8 C4:4'),
+  meter(4, 4, 'C4:8 D4:8 E4:4 G4:4 E4:4 | D4:4. E4:8 C4:2'),
+  meter(3, 8, 'C4:8 D4:8 E4:8 | C4:4.'),
+  meter(6, 8, 'C4:8 D4:8 E4:8 G4:4. | E4:4 D4:8 C4:4.'),
+  meter(9, 8, 'C4:8 D4:8 E4:8 G4:4. E4:4. | F4:4 D4:8 E4:4 D4:8 C4:4.'),
+  meter(12, 8, 'C4:8 D4:8 E4:8 G4:4. A4:4. G4:4. | F4:4 E4:8 D4:4. C4:2.'),
+]
+
+export function scoreMeter({ beats, beatUnit = 4 }: Pick<TextScore, 'beats' | 'beatUnit'>) {
+  const selected = textMeters.find((m) => m.beats === beats && m.beatUnit === beatUnit)
+  if (!selected) throw Error('박자를 확인하세요.')
+  return selected
 }
 
 export const textLimit = 6000
@@ -62,13 +92,10 @@ export const melodyRequests = [
   },
 ]
 
-export function melodyPrompt({ bpm, beats, division }: Omit<TextScore, 'text'>, request = melodyRequests[0]) {
+export function melodyPrompt(score: Omit<TextScore, 'text'>, request = melodyRequests[0]) {
+  const { bpm, division } = score
+  const { label, quarters, example } = scoreMeter(score)
   const tempo = Number.isInteger(bpm) && bpm >= 20 && bpm <= 300 ? `${bpm} BPM, ` : ''
-  const example = {
-    2: 'C4:8 D4:8 E4:4 | D4:4. C4:8',
-    3: 'C4:8 D4:8 E4:4 G4:4 | D4:4. E4:8 C4:4',
-    4: 'C4:8 D4:8 E4:4 G4:4 E4:4 | D4:4. E4:8 C4:2',
-  }[beats]
   const task = request.instruction
     ? `${request.instruction}
 필요한 확인이 끝나면 JustPlay 멜로디 입력란에 붙여넣을 악보 텍스트만 출력하세요. 제목, 설정, 설명, 마디 번호, 코드 블록 표시는 빼세요.
@@ -76,7 +103,7 @@ export function melodyPrompt({ bpm, beats, division }: Omit<TextScore, 'text'>, 
 `
     : ''
   return `${task}JustPlay 피아노 따라 치기 입력 문법
-현재 편집기 설정은 ${tempo}${beats}/4박자, 기본 길이 ${division}분음표입니다. 한 마디는 4분음표 기준 ${beats}박입니다.
+현재 편집기 설정은 ${tempo}${label}박자, 기본 길이 ${division}분음표입니다. BPM과 아래 길이 설명은 4분음표 기준입니다. 한 마디 길이는 4분음표 ${quarters}개에 해당합니다.
 
 - 음표는 공백으로 구분하고 마디 사이에는 세로줄(|)을 넣으세요. 줄바꿈은 공백과 같습니다. 각 마디의 박자 합을 확인하세요.
 - 한글 계이름은 도 레 미 파 솔 라 시 순서이며 옥타브를 생략하면 4입니다. 영문 단음에는 C4 D4 E4처럼 옥타브를 꼭 붙이세요. 도4와 C4는 가운데 도입니다. 음역은 C-1부터 G9까지이고 반음은 파#4, Bb4처럼 씁니다.
@@ -252,11 +279,12 @@ export function textPreview(score: TextScore) {
   return { ...lesson('', parseMelody(score, cues)), cues }
 }
 
-export function parseMelody({ text, bpm, beats, division }: TextScore, cues?: TextCue[]): PerformanceNote[] {
+export function parseMelody(score: TextScore, cues?: TextCue[]): PerformanceNote[] {
+  const { text, bpm, division } = score
   if (text.length > textLimit) throw Error('한 곡에 6,000자까지 입력할 수 있어요.')
   if (!Number.isInteger(bpm) || bpm < 20 || bpm > 300) throw Error('빠르기는 20~300 BPM으로 입력하세요.')
-  if (![2, 3, 4].includes(beats) || ![2, 4, 8, 16, 32].includes(division))
-    throw Error('박자와 기본 길이를 확인하세요.')
+  const { quarters } = scoreMeter(score)
+  if (![2, 4, 8, 16, 32].includes(division)) throw Error('기본 길이를 확인하세요.')
   const seconds = 60 / bpm
   const measures: Token[][] = [[]]
   for (const token of phraseTokens(text)) {
@@ -273,8 +301,8 @@ export function parseMelody({ text, bpm, beats, division }: TextScore, cues?: Te
   let last: PerformanceNote[] = []
   let beat = 0
   for (const [index, measure] of measures.entries()) {
-    const boundary = beat + beats
-    const fallback = measure.length === 1 && (measures.length > 1 || chordMode) ? beats : 4 / division
+    const boundary = beat + quarters
+    const fallback = measure.length === 1 && (measures.length > 1 || chordMode) ? quarters : 4 / division
     for (const { value: token, from } of measure) {
       const start = beat * seconds
       const to = from + token.length
