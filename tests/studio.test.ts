@@ -127,18 +127,23 @@ test('piano lessons score melody notes independently of the chord accompaniment'
 test('step input excludes backing, released pedal notes, and other instruments', () => {
   const { studio } = rig()
   Object.assign(studio, { s: { ...studio.snapshot(), inStudio: false } })
-  const candidates: number[][] = []
-  studio.transcriptionInput = captureKeys((keys) => candidates.push(keys))
+  let candidate: number[] = []
+  studio.transcriptionInput = captureKeys((keys) => {
+    candidate = keys.map((key) => key.midi)
+  })
   const first = studio.perform('piano', 60, 1)
   const second = studio.perform('piano', 64, 1)
+  assert.deepEqual(candidate, [60, 64])
   first.lift?.()
   studio.perform('bass', 44, 1)()
   studio.perform('piano', 48, 1, undefined, { group: {}, offset: 0, accompaniment: true })()
+  assert.deepEqual(candidate, [60, 64])
   studio.perform('piano', 67, 1)()
+  assert.deepEqual(candidate, [64, 67])
   first()
   second()
   studio.perform('piano', 61, 1)()
-  assert.deepEqual(candidates, [[60], [60, 64], [64, 67], [61]])
+  assert.deepEqual(candidate, [61])
   assert.equal(studio.snapshot().take, undefined)
 })
 

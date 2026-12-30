@@ -11,15 +11,35 @@ import {
   captureKeys,
   draftKey,
   insertStep,
-  lengths,
-  noteSymbol,
+  fixedLengths,
+  measuredStep,
   previewSteps,
   readDraft,
   type Selection,
+  type KeyStroke,
+  type LengthMode,
 } from './transcription'
 
 const Editor = deferredDialog(() => import('./LessonEditor').then((m) => m.LessonEditor))
 type Edit = Selection & { text: string }
+
+function Candidate({ keys, mode, bpm }: { keys: KeyStroke[]; mode: LengthMode; bpm: number }) {
+  const [now, setNow] = useState(0)
+  useEffect(() => {
+    if (typeof mode === 'number' || !keys.some((key) => key.end === undefined)) return
+    const tick = () => setNow(performance.now())
+    tick()
+    const timer = window.setInterval(tick, 30)
+    return () => window.clearInterval(timer)
+  }, [keys, mode])
+  const { symbol, token, label } = measuredStep(keys, mode, bpm, now)
+  return (
+    <output aria-label="기록할 음" title={token || '건반을 눌러 보세요'}>
+      {symbol || '음 선택'}
+      {label && <small>{label}</small>}
+    </output>
+  )
+}
 
 export function Transcription({
   studio,
@@ -42,9 +62,8 @@ export function Transcription({
   const [draft, setDraft] = useState(readDraft)
   const { name, source } = draft
   const { text, bpm } = source
-  const [length, setLength] = useState(source.division)
-  const [notes, setNotes] = useState<number[]>([])
-  const symbol = noteSymbol(notes)
+  const [mode, setMode] = useState<LengthMode>('auto')
+  const [keys, setKeys] = useState<KeyStroke[]>([])
   const [selection, setSelection] = useState({ from: text.length, to: text.length })
   const [editing, setEditing] = useState(false)
   const [history, setHistory] = useState<Edit[]>([])
@@ -68,8 +87,13 @@ export function Transcription({
   }, [draft])
 
   useLayoutEffect(() => {
+    studio.drumLoop.setScoreTempo(bpm)
+  }, [studio, bpm])
+  useLayoutEffect(() => () => studio.drumLoop.setScoreTempo(), [studio])
+
+  useLayoutEffect(() => {
     if (disabled || finishing) return
-    studio.transcriptionInput = captureKeys(setNotes)
+    studio.transcriptionInput = captureKeys(setKeys)
     const hide = () => {
       if (document.hidden) cancel.current?.()
     }
@@ -97,8 +121,11 @@ export function Transcription({
     setSelection({ from: edit.from, to: edit.to })
     setDraft({ name, source: { ...source, text: edit.text } })
   }
-  function record(value: string) {
-    if (!value) return studio.notify('건반을 먼저 눌러 보세요.')
+  function record(mark?: 'R' | '-') {
+    if (!mark && !keys.length) return studio.notify('건반을 먼저 눌러 보세요.')
+    const value = mark ?? measuredStep(keys, mode, bpm, performance.now()).token
+    if (!value) return studio.notify('빠르기는 20~300 BPM으로 입력하세요.')
+    const length = typeof mode === 'number' ? mode : mark ? source.division : undefined
     try {
       const next = insertStep(source, selection, value, length)
       setHistory((h) => [...h.slice(-99), { text, ...selection }])
@@ -143,7 +170,7 @@ export function Transcription({
       e.preventDefault()
       if (e.repeat) return
       if (enter && modified) listen('all')
-      else if (enter) record(e.shiftKey ? 'R' : symbol)
+      else if (enter) record(e.shiftKey ? 'R' : undefined)
       else if (e.key === 'Backspace') undo()
       else record('-')
     }
@@ -180,7 +207,6 @@ export function Transcription({
       setSelection({ from: text.length, to: text.length })
       setHistory([])
     }
-    if (beforeEditor.current.division !== source.division) setLength(source.division)
   }
   function select(input: HTMLTextAreaElement) {
     setSelection({ from: input.selectionStart, to: input.selectionEnd })
@@ -192,15 +218,13 @@ export function Transcription({
           <strong className="step-label">
             <FilePenLine size={16} /> 채보 중
           </strong>
-          <output aria-label="기록할 음" title={symbol || '건반을 눌러 보세요'}>
-            {symbol || '음 선택'}
-          </output>
+          <Candidate keys={keys} mode={mode} bpm={bpm} />
           <button
             className="step-add"
             aria-label="기록"
             aria-keyshortcuts="Enter"
-            disabled={!symbol}
-            onClick={() => record(symbol)}
+            disabled={!keys.length}
+            onClick={() => record()}
             title="현재 음 기록 (Enter)"
           >
             <Plus size={16} />
@@ -208,15 +232,21 @@ export function Transcription({
           </button>
           <select
             aria-label="기록할 음표 길이"
-            value={length}
+            value={mode}
+            title="자동 감지는 누른 시간을 채보 BPM에 맞춰 음표로 바꿔요."
             onChange={(e) => {
-              setLength(+e.target.value)
+              const value = e.target.value
+              setMode(value === 'auto' || value === 'dotted' ? value : +value)
               e.target.blur()
             }}
           >
-            {lengths.map((n) => (
+            <option value="auto">자동 감지</option>
+            <option value="dotted" title="자동 감지 (점음표 포함)">
+              자동+점음표
+            </option>
+            {fixedLengths.map((n) => (
               <option key={n} value={n}>
-                {n}분음표
+                {n === 1 ? '온음표' : n + '분음표'}
               </option>
             ))}
           </select>

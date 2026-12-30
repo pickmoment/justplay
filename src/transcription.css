@@ -40,12 +40,24 @@
   white-space: nowrap;
 }
 .step-tools output {
+  display: flex;
+  flex-direction: column;
+  justify-content: safe center;
+  height: 38px;
+  overflow: auto;
   min-width: 66px;
   max-width: 100%;
   flex: 0 1 auto;
   font-size: 16px;
+  line-height: 1.25;
   color: #f4edff;
   overflow-wrap: anywhere;
+}
+.step-tools output small {
+  display: block;
+  color: #d6c2ff;
+  font-size: 12px;
+  line-height: 1.2;
 }
 .ins .transcription button,
 .step-tools select,
@@ -184,7 +196,8 @@
     flex: none;
   }
   .step-tools output {
-    font-size: 14px;
+    font-size: 13px;
+    line-height: 1.15;
   }
   .step-score {
     display: grid;
@@ -202,7 +215,8 @@
     height: 29px;
   }
   .step-tools select {
-    max-width: 78px;
+    max-width: 86px;
+    padding-inline: 3px;
   }
   .step-tempo {
     font-size: 10px;
@@ -219,6 +233,9 @@
   }
 }
 @container (max-width: 400px) {
+  .step-entry .step-add svg {
+    display: none;
+  }
   .step-label {
     display: none;
   }
@@ -230,7 +247,6 @@
   }
 }
 @container (max-width: 325px) {
-  .step-entry .step-add svg,
   .step-end svg {
     display: none;
   }
@@ -240,7 +256,7 @@
   }
   .step-tools output {
     min-width: 0;
-    font-size: 13px;
+    font-size: 12px;
   }
 }
 @media (max-height: 710px) {
@@ -260,7 +276,7 @@
     display: none;
   }
   .free-view:not(.focus-view) .ins:has(.transcription) .ins-piano {
-    height: clamp(167px, calc(100svh - 441px), 300px);
+    height: clamp(161px, calc(100svh - 446px), 300px);
   }
 }
 @media (max-height: 560px) and (orientation: landscape) {
@@ -292,6 +308,8 @@
   }
   .step-tools output {
     font-size: 13px;
+    line-height: 1.1;
+    height: 30px;
   }
   .free-view:not(.focus-view) .ins:has(.transcription) .ins-piano {
     height: max(120px, calc(100svh - 249px));

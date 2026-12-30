@@ -23,6 +23,7 @@ type State = LoopPattern & {
   bars: number
   canRestore: boolean
   synced: boolean
+  scoreTempo?: number
 }
 
 export class DrumLoop {
@@ -41,7 +42,7 @@ export class DrumLoop {
   private listeners = new Set<() => void>()
   private bpm = drumPreferences().bpm
   get tempo() {
-    return this.bpm
+    return this.state.scoreTempo ?? this.bpm
   }
   take = 0
   private origin = 0
@@ -74,7 +75,7 @@ export class DrumLoop {
     return this.state.bars * 4
   }
   private get sec() {
-    return 60 / this.bpm
+    return 60 / this.tempo
   }
   private absolute(time: number) {
     return Math.max(0, (time - this.origin) / this.sec)
@@ -97,16 +98,27 @@ export class DrumLoop {
     return this.state.layers.length > 0
   }
   setTempo(bpm: number) {
-    if (this.state.synced) return
+    if (this.state.synced || this.state.scoreTempo !== undefined) return
     if (this.bpm === bpm || !Number.isInteger(bpm) || bpm < 40 || bpm > 240) return
-    const beat = this.absolute(this.audio.time())
-    this.bpm = bpm
+    this.changeTempo(bpm)
     saveDrumPreferences({ ...drumPreferences(), bpm, autoStart: this.state.autoStart })
-    if (this.clock !== undefined) {
-      this.origin = this.audio.time() - beat * this.sec
+  }
+  // The score controls the click while transcribing, without replacing the player's loop tempo.
+  setScoreTempo(bpm?: number) {
+    if (this.state.synced || bpm === this.state.scoreTempo) return
+    if (bpm !== undefined && (!Number.isInteger(bpm) || bpm < 20 || bpm > 300)) return
+    this.changeTempo(this.bpm, bpm)
+  }
+  private changeTempo(bpm: number, scoreTempo?: number) {
+    const previous = this.tempo
+    const now = this.audio.time()
+    const beat = this.absolute(now)
+    this.bpm = bpm
+    this.update({ scoreTempo })
+    if (this.clock !== undefined && previous !== this.tempo) {
+      this.origin = now - beat * this.sec
       this.reschedule()
     }
-    this.update({})
   }
   setBars(bars: number) {
     if (!this.hasNotes && [1, 2, 4].includes(bars)) {

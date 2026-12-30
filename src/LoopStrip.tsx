@@ -176,6 +176,8 @@ export function LoopStrip({ loop }: { loop: DrumLoop }) {
 export function FreeTempo({ loop }: { loop: DrumLoop }) {
   const synced = useSyncExternalStore(loop.subscribe, () => loop.snapshot().synced)
   const bpm = useSyncExternalStore(loop.subscribe, () => loop.tempo)
+  const scoreTempo = useSyncExternalStore(loop.subscribe, () => loop.snapshot().scoreTempo)
+  if (scoreTempo !== undefined) return <span>채보 {scoreTempo} BPM</span>
   const tempo = (v: number) => loop.setTempo(clamp(Math.round(v) || bpm, 40, 240))
   return (
     <div className="ins-octave drum-tempo" inert={synced}>

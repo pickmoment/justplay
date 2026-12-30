@@ -1,28 +1,69 @@
 import { scoreMeter, textLimit, textPreview, type TextScore } from './lessonText'
 import { pitch } from './performance'
 
-// Snapshot on key-down only. Releasing the fingers one at a time preserves the chord.
-export function captureKeys(show: (notes: number[]) => void) {
-  const held = new Set<{ midi: number }>()
+export type KeyStroke = { midi: number; start: number; end?: number }
+export type LengthMode = 'auto' | 'dotted' | number
+
+// A new attack picks the chord. Lifts only update its durations, even with sustain on.
+export function captureKeys(show: (keys: KeyStroke[]) => void, now = () => performance.now()) {
+  const held = new Set<KeyStroke>()
+  let chord: KeyStroke[] = []
+  function publish() {
+    // Two physical keys can share a pitch. Keep it until both have been lifted.
+    const voices = new Map<number, KeyStroke>()
+    for (const key of chord) {
+      const voice = voices.get(key.midi)
+      if (!voice) voices.set(key.midi, { ...key })
+      else if (voice.end === undefined || key.end === undefined) voice.end = undefined
+      else voice.end = Math.max(voice.end, key.end)
+    }
+    show([...voices.values()].sort((a, b) => a.midi - b.midi))
+  }
   return (midi: number) => {
-    const key = { midi }
+    const key: KeyStroke = { midi, start: now() }
     held.add(key)
-    show([...new Set(Array.from(held, (k) => k.midi))].sort((a, b) => a - b))
+    chord = [...held]
+    publish()
     return () => {
-      held.delete(key)
+      if (!held.delete(key)) return
+      key.end = now()
+      publish()
     }
   }
-}
-
-export function noteSymbol(notes: number[]) {
-  const names = notes.map((n) => pitch(n).replace('♯', '#'))
-  return names.length > 1 ? '[' + names.join(' ') + ']' : names.join('')
 }
 
 export type Selection = { from: number; to: number }
 export type Draft = { name: string; source: TextScore }
 export const draftKey = 'justplay.transcription'
-export const lengths = [2, 4, 8, 16, 32]
+const lengths = [2, 4, 8, 16, 32]
+export const fixedLengths = [1, ...lengths]
+const durations = fixedLengths.flatMap((n) => [
+  { beats: 4 / n, suffix: String(n), label: n === 1 ? '온음표' : n + '분음표', dotted: false },
+  { beats: 6 / n, suffix: n + '.', label: n === 1 ? '점온음표' : '점' + n + '분음표', dotted: true },
+])
+
+export function detectLength(ms: number, bpm: number, dotted: boolean) {
+  const beats = (ms * bpm) / 60000
+  let closest = durations[0]
+  for (const length of durations) {
+    if (length.dotted && !dotted) continue
+    if (Math.abs(length.beats - beats) < Math.abs(closest.beats - beats)) closest = length
+  }
+  return closest
+}
+
+export function measuredStep(keys: KeyStroke[], mode: LengthMode, bpm: number, now: number) {
+  const names = keys.map((key) => pitch(key.midi).replace('♯', '#'))
+  const symbol = names.length > 1 ? '[' + names.join(' ') + ']' : names.join('')
+  if (!keys.length || typeof mode === 'number') return { symbol, token: symbol, label: '' }
+  if (!Number.isInteger(bpm) || bpm < 20 || bpm > 300) return { symbol, token: '', label: 'BPM 확인' }
+  const values = keys.map((key) => detectLength((key.end ?? now) - key.start, bpm, mode === 'dotted'))
+  const first = values[0]
+  if (values.every((value) => value === first))
+    return { symbol, token: symbol + ':' + first.suffix, label: first.label }
+  const parts = names.map((name, i) => name + ':' + values[i].suffix)
+  return { symbol, token: '[' + parts.join(' ') + ']', label: values.map((v) => v.suffix).join(' · ') }
+}
 
 export function readDraft(): Draft {
   try {
@@ -44,13 +85,13 @@ export function readDraft(): Draft {
   return { name: '', source: { text: '', bpm: 90, beats: 4, division: 4 } }
 }
 
-export function insertStep(score: TextScore, { from, to }: Selection, symbol: string, length: number) {
+export function insertStep(score: TextScore, { from, to }: Selection, symbol: string, length?: number) {
   const left = score.text.slice(0, from)
   const right = score.text.slice(to)
   if (symbol === '-' && (!left.trim() || /(?:^|[\s|,])(?:R|쉼|\.)(?::\d+\.?)?\s*$/i.test(left)))
     throw Error('늘릴 음을 먼저 기록하세요.')
   // In a score with bar lines, an unqualified single note can fill the entire bar.
-  const explicit = length !== score.division || score.text.includes('|')
+  const explicit = length !== undefined && (length !== score.division || score.text.includes('|'))
   const token = explicit ? symbol + ':' + length : symbol
   const before = left + (left && !/[\s,(]$/.test(left) ? ' ' : '') + token
   const text = before + (right && !/^[\s,)]/.test(right) ? ' ' : '') + right

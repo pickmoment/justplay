@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { captureKeys, insertStep, noteSymbol, previewSteps } from '../src/transcription'
+import {
+  captureKeys,
+  detectLength,
+  insertStep,
+  measuredStep,
+  previewSteps,
+  type KeyStroke,
+} from '../src/transcription'
 import { parseMelody, textLimit } from '../src/lessonText'
 
 const score = { text: '', bpm: 60, beats: 4, division: 4 }
@@ -9,7 +16,7 @@ const start = { from: 0, to: 0 }
 test('only snapshot keys held at the last attack and keep the chord after all releases', () => {
   let symbol = ''
   const down = captureKeys((keys) => {
-    symbol = noteSymbol(keys)
+    symbol = measuredStep(keys, 4, 60, 0).symbol
   })
   const g = down(67)
   const c = down(60)
@@ -37,6 +44,80 @@ test('only snapshot keys held at the last attack and keep the chord after all re
   )
   down(61)()
   assert.equal(symbol, 'C#4')
+})
+
+test('held time snaps to the nearest note at the score BPM with optional dots', () => {
+  const lengths = [0, 62.5, 125, 250, 470, 500, 750, 1000, 2000, 9000]
+  assert.deepEqual(
+    lengths.map((ms) => detectLength(ms, 120, false).suffix),
+    ['32', '32', '16', '8', '4', '4', '2', '2', '1', '1'],
+  )
+  assert.equal(detectLength(750, 120, true).suffix, '4.')
+  assert.equal(detectLength(500, 60, false).suffix, '8')
+  assert.equal(detectLength(3000, 120, true).suffix, '1.')
+  assert.equal(detectLength(187.5, 120, true).suffix, '16.')
+})
+
+test('live and released chords keep each finger duration, then wait indefinitely for confirmation', () => {
+  let time = 0
+  let keys: KeyStroke[] = []
+  const down = captureKeys(
+    (next) => {
+      keys = next
+    },
+    () => time,
+  )
+  const live = () => measuredStep(keys, 'auto', 120, time).token
+  const c = down(60)
+  time = 20
+  const e = down(64)
+  time = 40
+  const g = down(67)
+  time = 290
+  assert.equal(live(), '[C4 E4 G4]:8')
+  g()
+  time = 520
+  e()
+  time = 1000
+  c()
+  time = 30000
+  assert.equal(live(), '[C4:2 E4:4 G4:8]')
+  const step = insertStep(score, start, live())
+  const notes = parseMelody({ ...score, bpm: 120, text: step.text })
+  assert.deepEqual(
+    notes.map((n) => [n.midi, n.duration]),
+    [
+      [60, 1],
+      [64, 0.5],
+      [67, 0.25],
+    ],
+  )
+  const fixed = measuredStep(keys, 1, 120, time)
+  assert.equal(insertStep(score, start, fixed.token, 1).text, '[C4 E4 G4]:1')
+  const d = down(62)
+  time += 750
+  d()
+  assert.equal(measuredStep(keys, 'dotted', 120, time).token, 'D4:4.')
+  assert.equal(measuredStep(keys, 'auto', 0, time).token, '')
+})
+
+test('two keys for the same pitch share a single duration until both lift', () => {
+  let time = 0
+  let keys: KeyStroke[] = []
+  const down = captureKeys(
+    (next) => {
+      keys = next
+    },
+    () => time,
+  )
+  const first = down(60)
+  time = 100
+  const second = down(60)
+  time = 250
+  first()
+  time = 500
+  second()
+  assert.equal(measuredStep(keys, 'auto', 120, 10000).token, 'C4:4')
 })
 
 test('insert at a caret or replace a selection without changing surrounding text', () => {

@@ -74,6 +74,27 @@ function rig() {
   }
   return { loop, advance, hit, played, clicks, saved }
 }
+test('step entry temporarily follows score tempo across the full range while keeping the click in phase', () => {
+  const { loop, advance, clicks } = rig()
+  loop.toggleMetro()
+  advance(0.25)
+  loop.setScoreTempo(60)
+  assert.equal(loop.beat, 0.5)
+  advance(0.5)
+  assert.equal(clicks.at(-1)?.at, 10.75)
+  loop.setScoreTempo(300)
+  assert.equal(loop.tempo, 300)
+  advance(0.2)
+  assert.ok(Math.abs(clicks.at(-1)!.at - 10.95) < 1e-7)
+  loop.setScoreTempo(20)
+  loop.setTempo(150)
+  loop.setScoreTempo(0)
+  assert.equal(loop.tempo, 20)
+  loop.setScoreTempo()
+  assert.equal(loop.tempo, 120)
+  assert.ok(Math.abs(loop.beat - 2) < 1e-7)
+})
+
 test('first-hit start waits through the metronome and anchors the loop to the first hit', () => {
   const { loop, advance, hit, played, clicks } = rig()
   loop.toggleMetro()
