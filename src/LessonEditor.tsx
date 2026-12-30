@@ -14,13 +14,7 @@ import {
 } from './lessonText'
 import { lessonDuration, type Lesson, type TextCue } from './pianoLesson'
 import type { Studio } from './studio'
-
-export type PersonalSong = {
-  id: string
-  name: string
-  updated: number
-  source: TextScore | { file: File }
-}
+import type { PersonalSong } from './songLibrary'
 
 export function SongDialog({ children, close }: { children: ReactNode; close?: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
@@ -278,6 +272,7 @@ export function LessonEditor({
   back,
   save,
   choose,
+  transcription,
 }: {
   initial: PersonalSong
   midi?: Lesson
@@ -285,9 +280,18 @@ export function LessonEditor({
   back: () => void
   save: (song: PersonalSong) => Promise<void>
   choose: (song: Lesson) => void
+  transcription?: {
+    update: (name: string, source: TextScore) => void
+    later: () => void
+    saved: () => void
+  }
 }) {
   const [name, setName] = useState(initial.name)
   const [source, setSource] = useState(initial.source)
+  const updateDraft = transcription?.update
+  useEffect(() => {
+    if ('text' in source) updateDraft?.(name, source)
+  }, [name, source, updateDraft])
   const [humming, setHumming] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, fail] = useState('')
@@ -350,6 +354,7 @@ export function LessonEditor({
     try {
       await save({ ...initial, name: title, source, updated: Date.now() })
       if (play) choose({ ...song, name: title })
+      else if (transcription) transcription.saved()
       else back()
     } catch {
       fail('이 브라우저에 저장하지 못했어요. 저장 공간을 확인하거나 저장 없이 연습하세요.')
@@ -373,12 +378,28 @@ export function LessonEditor({
   return (
     <SongDialog close={dismiss}>
       <div className="sheet-head">
-        <button className="icon" aria-label="목록으로 돌아가기" disabled={saving} onClick={dismiss ?? back}>
+        <button
+          className="icon"
+          aria-label={transcription ? '채보 계속하기' : '목록으로 돌아가기'}
+          disabled={saving}
+          onClick={dismiss ?? back}
+        >
           <ArrowLeft size={20} />
         </button>
         <h2 id="lesson-title">
-          {initial.updated ? '연습곡 편집' : midi ? 'MIDI 가져오기' : '텍스트로 만들기'}
+          {transcription
+            ? '채보 마무리'
+            : initial.updated
+              ? '연습곡 편집'
+              : midi
+                ? 'MIDI 가져오기'
+                : '텍스트로 만들기'}
         </h2>
+        {transcription && (
+          <button className="draft-later" disabled={saving} onClick={transcription.later}>
+            나중에 계속
+          </button>
+        )}
       </div>
       <fieldset disabled={saving}>
         <label>

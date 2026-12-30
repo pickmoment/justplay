@@ -1,13 +1,15 @@
-import { useLayoutEffect, useRef, type ComponentProps } from 'react'
+import { useImperativeHandle, useLayoutEffect, useRef, type ComponentProps } from 'react'
 import type { TextCue } from './pianoLesson'
 
 // Mirror the textarea so playback never moves the user's caret or opens the mobile keyboard.
 export function MelodyArea({
   cue,
   value,
+  ref,
   ...props
-}: ComponentProps<'textarea'> & { value: string; cue?: TextCue }) {
+}: ComponentProps<'textarea'> & { value: string; cue?: Pick<TextCue, 'from' | 'to'> }) {
   const input = useRef<HTMLTextAreaElement>(null)
+  useImperativeHandle(ref, () => input.current!, [])
   const layer = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const area = input.current!

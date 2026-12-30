@@ -100,6 +100,34 @@ test('MIDI Input requests no SysEx and handles live notes and channel-specific s
   controller.disconnect()
 })
 
+test('MIDI sustain lifts a physical key before releasing its sound', async (t) => {
+  const access = new Access()
+  const keyboard = new Port('a', 'Keyboard')
+  access.attach(keyboard)
+  mockAccess(t, async () => access)
+  const events: string[] = []
+  const controller = new Controller(
+    () => {
+      const release = () => {
+        events.push('off')
+      }
+      release.lift = () => {
+        events.push('lift')
+      }
+      return release
+    },
+    () => {},
+  )
+  await controller.connect()
+  keyboard.send(0xb0, 64, 127)
+  keyboard.send(0x90, 60, 100)
+  keyboard.send(0x80, 60, 0)
+  assert.deepEqual(events, ['lift'])
+  keyboard.send(0xb0, 64, 0)
+  assert.deepEqual(events, ['lift', 'off'])
+  controller.disconnect()
+})
+
 test('MIDI retrigger, panic, and hot-unplug release each active voice once', async (t) => {
   const access = new Access()
   mockAccess(t, async () => access)

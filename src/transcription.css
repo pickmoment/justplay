@@ -1,0 +1,346 @@
+.free-view .actions button.transcribe-start {
+  width: auto;
+  padding-inline: 11px;
+  color: #dbcaff;
+  background: #31293f;
+  border-color: #594576;
+}
+.transcription {
+  margin-bottom: var(--range-space);
+  padding: 10px;
+  border: 1px solid #4a415c;
+  border-radius: 12px;
+  background: #23212c;
+  font-size: 13px;
+  font-weight: 600;
+}
+.step-tools,
+.step-entry,
+.step-playback,
+.step-score,
+.step-label,
+.step-tempo {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.step-tools {
+  justify-content: space-between;
+}
+.step-entry {
+  min-width: 0;
+}
+.step-playback,
+.step-entry > :not(output) {
+  flex: none;
+}
+.step-label {
+  margin: 0 6px 0 3px;
+  color: #d6c2ff;
+  white-space: nowrap;
+}
+.step-tools output {
+  min-width: 66px;
+  max-width: 100%;
+  flex: 0 1 auto;
+  font-size: 16px;
+  color: #f4edff;
+  overflow-wrap: anywhere;
+}
+.ins .transcription button,
+.step-tools select,
+.step-tempo {
+  background: #33303e;
+  border: 1px solid #494553;
+  border-radius: 8px;
+  height: 34px;
+  padding-inline: 10px;
+  gap: 4px;
+  font-size: inherit;
+}
+.ins .transcription button:hover:enabled {
+  border-color: #bca1fc;
+}
+.ins .transcription .step-add {
+  background: var(--accent);
+  color: #21192e;
+  font-weight: 750;
+  border: none;
+}
+.ins .step-add kbd {
+  margin-left: 3px;
+  background: #ffffff40;
+  color: inherit;
+  border: none;
+}
+.step-tempo {
+  margin-left: auto;
+  font-size: 11px;
+  color: #bdb7cd;
+  padding-inline: 6px;
+}
+.step-tempo input {
+  color: white;
+  width: 45px;
+  padding: 0;
+  font-size: 14px;
+  text-align: center;
+  background: transparent;
+  border: none;
+}
+.ins .transcription .step-end {
+  background: #3c3153;
+  color: #e4d6ff;
+  border-color: #69548e;
+}
+.step-score {
+  margin-top: 8px;
+}
+.step-score .melody-area {
+  flex: 1;
+  min-width: 0;
+}
+.step-score textarea,
+.step-score .melody-highlight {
+  font:
+    500 16px/1.45 'Pretendard Variable',
+    sans-serif;
+  padding: 6px 10px;
+  letter-spacing: normal;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+.step-score textarea {
+  display: block;
+  width: 100%;
+  resize: vertical;
+  min-height: 40px;
+  border: 1px solid #413c50;
+  border-radius: 8px;
+  background: #16151d;
+  color: white;
+  user-select: text;
+  -webkit-user-select: text;
+  -webkit-touch-callout: default;
+}
+.step-score textarea::placeholder {
+  color: #aaa4b7;
+  font-size: 14px;
+}
+.step-score textarea:focus {
+  outline: 1px solid var(--accent);
+}
+.ins .step-score button {
+  color: #c9c4d6;
+}
+.lesson-picker .sheet-head .draft-later {
+  margin-left: auto;
+  color: #d6c2ff;
+  padding: 6px 10px;
+  border-radius: 8px;
+}
+.free-view:not(.focus-view) .ins:has(.transcription) .ins-piano {
+  height: clamp(220px, calc(100svh - 460px), 500px);
+}
+@container (max-width: 990px) {
+  .ins .step-add kbd {
+    display: none;
+  }
+  .ins .transcription button,
+  .step-tools select {
+    padding-inline: 7px;
+  }
+  .step-tools output {
+    min-width: 55px;
+  }
+}
+@container (max-width: 830px) {
+  .step-tools {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .step-tools output {
+    flex: 1;
+  }
+  .step-tempo {
+    margin-left: 0;
+  }
+  .ins .transcription .step-end {
+    margin-left: auto;
+  }
+}
+@container (max-width: 560px) {
+  .transcription {
+    padding: 7px;
+    font-size: 12px;
+  }
+  .step-entry,
+  .step-playback,
+  .step-score {
+    gap: 4px;
+  }
+  .step-label {
+    margin: 0 2px;
+    flex: none;
+  }
+  .step-tools output {
+    font-size: 14px;
+  }
+  .step-score {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    margin-top: 6px;
+  }
+  .step-score .melody-area {
+    grid-row: span 2;
+  }
+  .ins .transcription button,
+  .step-tools select {
+    padding-inline: 6px;
+  }
+  .ins .step-score button {
+    height: 29px;
+  }
+  .step-tools select {
+    max-width: 78px;
+  }
+  .step-tempo {
+    font-size: 10px;
+  }
+  .step-tempo input {
+    width: 34px;
+    appearance: textfield;
+  }
+  .step-tempo input::-webkit-inner-spin-button {
+    appearance: none;
+  }
+  .free-view:not(.focus-view) .ins:has(.transcription) .ins-piano {
+    height: clamp(180px, calc(100svh - 510px), 420px);
+  }
+}
+@container (max-width: 400px) {
+  .step-label {
+    display: none;
+  }
+  .step-playback {
+    justify-content: space-between;
+  }
+  .ins .transcription .step-end {
+    margin: 0;
+  }
+}
+@container (max-width: 325px) {
+  .step-entry .step-add svg,
+  .step-end svg {
+    display: none;
+  }
+  .ins .transcription button,
+  .step-tools select {
+    padding-inline: 4px;
+  }
+  .step-tools output {
+    min-width: 0;
+    font-size: 13px;
+  }
+}
+@media (max-height: 710px) {
+  .free-view .ins:has(.transcription) {
+    --range-space: 6px;
+  }
+  .free-view .ins:has(.transcription) .ins-header {
+    margin-bottom: 6px;
+  }
+  .transcription {
+    padding: 5px;
+  }
+  .step-score {
+    margin-top: 4px;
+  }
+  .free-view .ins:has(.transcription) .ins-tips {
+    display: none;
+  }
+  .free-view:not(.focus-view) .ins:has(.transcription) .ins-piano {
+    height: clamp(167px, calc(100svh - 441px), 300px);
+  }
+}
+@media (max-height: 560px) and (orientation: landscape) {
+  .step-label,
+  .step-add svg,
+  .step-end svg {
+    display: none;
+  }
+  .step-tools {
+    display: flex;
+    font-size: 12px;
+  }
+  .step-entry {
+    flex: 1;
+  }
+  .step-entry,
+  .step-playback {
+    gap: 3px;
+  }
+  .ins .transcription button,
+  .step-tools select,
+  .step-tempo {
+    height: 27px;
+    padding-inline: 4px;
+  }
+  .step-score textarea {
+    height: 36px;
+    min-height: 36px;
+  }
+  .step-tools output {
+    font-size: 13px;
+  }
+  .free-view:not(.focus-view) .ins:has(.transcription) .ins-piano {
+    height: max(120px, calc(100svh - 249px));
+  }
+  @container (max-width: 590px) {
+    .step-tools {
+      display: grid;
+    }
+    .step-score {
+      display: flex;
+    }
+  }
+}
+@media (min-width: 1251px) and (max-width: 1320px) {
+  .free-view .top:has(.transcribe-start) .wrap {
+    gap: 12px;
+  }
+}
+@media (min-width: 961px) and (max-width: 1160px), (max-width: 680px), (max-height: 560px) {
+  .free-view .actions button.transcribe-start {
+    padding-inline: 7px;
+    gap: 4px;
+  }
+  .free-view .top:has(.transcribe-start) .brand {
+    font-size: 0;
+    gap: 0;
+  }
+}
+@media (max-width: 490px), (max-height: 560px) and (max-width: 900px) {
+  .free-view .top:has(.transcribe-start) .brand,
+  .free-view .actions .transcribe-start svg {
+    display: none;
+  }
+  .free-view .actions:has(.transcribe-start) {
+    gap: 2px;
+  }
+  .free-view .actions button.transcribe-start {
+    font-size: 12px;
+    height: 34px;
+  }
+}
+@media (max-width: 390px), (max-height: 560px) and (max-width: 775px) {
+  .free-view .actions:has(.transcribe-start) .icon {
+    width: 26px;
+  }
+  .free-view .actions:has(.transcribe-start) .slider {
+    width: 30px;
+  }
+  .free-view .actions:has(.transcribe-start) button.room-switch svg {
+    display: none;
+  }
+}

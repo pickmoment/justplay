@@ -5,6 +5,7 @@ import { SoundPicker } from './SoundPicker'
 import { keyboardSound, soundStyle } from './keyboardSounds'
 import { Keyboard, Piano as PianoIcon, Rows3, Hand, GraduationCap, EyeOff, ChevronDown } from 'lucide-react'
 import { usePianoLesson } from './PianoLessonPanel'
+import { Transcription } from './TranscriptionPanel'
 import { bassStyles, usePlayMode } from './playModes'
 import { lessonPitches } from './pianoLesson'
 import { Drums } from './DrumSurface'
@@ -50,14 +51,19 @@ function Tips({ children }: { children: ReactNode }) {
 }
 
 function Piano(props: PerformProps) {
-  const lesson = usePianoLesson(props.free ? props.pianoStudio : undefined, props.disabled)
+  const lesson = usePianoLesson(
+    props.free ? props.pianoStudio : undefined,
+    props.disabled,
+    !!props.endTranscription,
+  )
+  const [finishing, setFinishing] = useState(false)
   const [choosingSound, chooseSound] = useState(false)
   const sounds = props.pianoStudio?.snapshot().keyboard ?? { main: 0 }
   const soundName = keyboardSound(sounds.main).name
   const soundLabel = sounds.left === undefined ? soundName : keyboardSound(sounds.left).name + ' + ' + soundName
   const guided = lesson.active
   const listening = guided && lesson.preview !== null
-  const blocked = props.disabled || lesson.picking || listening
+  const blocked = props.disabled || lesson.picking || listening || finishing
   const { play, end, allOff, lit, voices } = useVoices({ ...props, disabled: blocked })
   const [fixed, setOctave] = useState(0)
   const [bindings, setBindings] = useState(loadBindings)
@@ -404,7 +410,7 @@ function Piano(props: PerformProps) {
               암기 모드
             </button>
           )}
-          {props.free && props.pianoStudio && !guided && (
+          {props.free && props.pianoStudio && !guided && !props.endTranscription && (
             <button type="button" className="lesson-open" aria-haspopup="dialog" onClick={lesson.open}>
               <GraduationCap size={16} />
               따라 치기
@@ -494,6 +500,17 @@ function Piano(props: PerformProps) {
         {props.screenControls}
       </div>
       {lesson.picker}
+      {props.endTranscription && props.pianoStudio && (
+        <Transcription
+          studio={props.pianoStudio}
+          disabled={props.disabled || settings}
+          minusBound={bindings.includes('Minus')}
+          finishing={finishing}
+          setFinishing={setFinishing}
+          close={props.endTranscription}
+          choose={lesson.change}
+        />
+      )}
       {choosingSound &&
         props.pianoStudio &&
         createPortal(
@@ -834,7 +851,13 @@ const surfaces = { piano: Piano, guitar: Guitar, bass: Bass, drums: Drums }
 export default function Instruments(props: PerformProps) {
   const Surface = surfaces[props.track]
   return (
-    <div className="ins" inert={props.disabled} onContextMenu={(e) => e.preventDefault()}>
+    <div
+      className="ins"
+      inert={props.disabled}
+      onContextMenu={(e) => {
+        if (!(e.target instanceof HTMLTextAreaElement)) e.preventDefault()
+      }}
+    >
       <Surface {...props} />
     </div>
   )

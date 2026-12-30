@@ -1,5 +1,5 @@
 import { useRef, useLayoutEffect, useEffect, useState, type PointerEvent as ReactPointerEvent } from 'react'
-import type { PerformProps } from './types'
+import type { PerformProps, Release } from './types'
 import { holdKeys } from './piano'
 export const names = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B']
 export const pitch = (midi: number) => names[midi % 12] + (Math.floor(midi / 12) - 1)
@@ -99,7 +99,7 @@ export function useKeys(
 
 type Voice = {
   midi: number
-  off: () => void
+  off: Release
   timer?: number
   sustained?: boolean
   pad?: { key: string; label: string }
@@ -111,6 +111,7 @@ export function useVoices({ onPlay, activeNotes, disabled }: PerformProps) {
     const note = voices.get(id)
     if (!note) return
     if (sustain) {
+      note.off.lift?.()
       // A mouse or finger may be reused while its previous pitch still rings.
       voices.delete(id)
       const sustainedId = 'sustain' + note.midi

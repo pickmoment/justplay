@@ -24,7 +24,10 @@ export type Project = {
   updated: number
 }
 export type StrikeTiming = { group: { start?: number }; offset: number; accompaniment?: boolean }
+// Sustain can defer the sound's release beyond the physical key lift.
+export type Release = (() => void) & { lift?: () => void }
 export type PerformProps = {
+  endTranscription?: () => void
   screenControls?: ReactNode
   pianoStudio?: Studio
   drumLoop?: DrumLoop
@@ -35,7 +38,7 @@ export type PerformProps = {
   bpm: number
   audioTime: () => number
   track: Track
-  onPlay: (midi: number, velocity: number, style?: string, timing?: StrikeTiming) => () => void
+  onPlay: (midi: number, velocity: number, style?: string, timing?: StrikeTiming) => Release
   activeNotes: number[]
   disabled: boolean
 }

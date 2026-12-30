@@ -1,4 +1,4 @@
-type Release = () => void
+import type { Release } from './types'
 
 type Channel = {
   held: Map<number, Release>
@@ -133,8 +133,10 @@ export class Controller {
       const release = channel.held.get(note)
       if (!release) return
       channel.held.delete(note)
-      if (channel.pedalDown) channel.sustained.set(note, release)
-      else release()
+      if (channel.pedalDown) {
+        release.lift?.()
+        channel.sustained.set(note, release)
+      } else release()
     }
   }
 

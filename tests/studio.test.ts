@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Studio } from '../src/studio'
+import { captureKeys } from '../src/transcription'
 import { emptyProject } from '../src/project'
 import type { Note } from '../src/types'
 
@@ -121,6 +122,24 @@ test('piano lessons score melody notes independently of the chord accompaniment'
   studio.perform('piano', 48, 1, undefined, { group: {}, offset: 0, accompaniment: true })()
   studio.perform('piano', 60, 1)()
   assert.deepEqual(heard, [60])
+})
+
+test('step input excludes backing, released pedal notes, and other instruments', () => {
+  const { studio } = rig()
+  Object.assign(studio, { s: { ...studio.snapshot(), inStudio: false } })
+  const candidates: number[][] = []
+  studio.transcriptionInput = captureKeys((keys) => candidates.push(keys))
+  const first = studio.perform('piano', 60, 1)
+  const second = studio.perform('piano', 64, 1)
+  first.lift?.()
+  studio.perform('bass', 44, 1)()
+  studio.perform('piano', 48, 1, undefined, { group: {}, offset: 0, accompaniment: true })()
+  studio.perform('piano', 67, 1)()
+  first()
+  second()
+  studio.perform('piano', 61, 1)()
+  assert.deepEqual(candidates, [[60], [60, 64], [64, 67], [61]])
+  assert.equal(studio.snapshot().take, undefined)
 })
 
 test('practice scores only audible strokes at the original audio time despite timer stalls', () => {

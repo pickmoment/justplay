@@ -6,7 +6,7 @@ import type { Studio } from './studio'
 
 const SongPicker = deferredDialog(() => import('./SongPicker').then((m) => m.SongPicker))
 
-export function usePianoLesson(studio: Studio | undefined, disabled: boolean) {
+export function usePianoLesson(studio: Studio | undefined, disabled: boolean, suspended = false) {
   const [song, setSong] = useState<Lesson>()
   const [picking, pick] = useState(false)
   const [progress, setProgress] = useState(beginning)
@@ -14,7 +14,7 @@ export function usePianoLesson(studio: Studio | undefined, disabled: boolean) {
   const [preview, setPreview] = useState<number[] | null>(null)
   const cancel = useRef<(() => void) | undefined>(undefined)
   const groups = useMemo(() => (song ? cueGroups(song) : []), [song])
-  const active = !!studio && !!song
+  const active = !!studio && !!song && !suspended
   function stop() {
     cancel.current?.()
     cancel.current = undefined
@@ -160,6 +160,7 @@ export function usePianoLesson(studio: Studio | undefined, disabled: boolean) {
     )
   return {
     active,
+    change,
     memory,
     toggleMemory,
     mistake,

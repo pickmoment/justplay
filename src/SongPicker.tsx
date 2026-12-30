@@ -3,13 +3,11 @@ import { ChevronRight, FileMusic, Import, Pencil, Plus, Trash2, X } from 'lucide
 import { exampleLesson, lesson, type Lesson } from './pianoLesson'
 import { readPerformance } from './midi'
 import { practiceSongs, practiceProject, practiceStages } from './practiceSongs'
-import { LessonEditor, SongDialog, type PersonalSong } from './LessonEditor'
-import { createStore } from './indexedStore'
+import { LessonEditor, SongDialog } from './LessonEditor'
+import { library, type PersonalSong } from './songLibrary'
 import { parseMelody, scoreMeter } from './lessonText'
 import { uid } from './project'
 import type { Studio } from './studio'
-
-const library = createStore<PersonalSong>('justplay.lessons', 'songs')
 
 export function SongPicker({
   studio,

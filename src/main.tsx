@@ -12,6 +12,7 @@ import {
   Minimize2,
   ArrowLeft,
   PanelsTopLeft,
+  FilePenLine,
 } from 'lucide-react'
 import '@fontsource-variable/pretendard'
 import './style.css'
@@ -37,6 +38,7 @@ import './drums.css'
 import './loop.css'
 import './take.css'
 import './playScreen.css'
+import './transcription.css'
 
 const Dialog = deferredDialog(() => import('./Dialogs').then((m) => m.Dialog))
 const TakeEditor = deferredDialog(() => import('./TakeEditor').then((m) => m.TakeEditor))
@@ -58,6 +60,7 @@ const Keyboard = memo(function Keyboard({
   midi,
   free,
   exit,
+  endTranscription,
 }: {
   studio: Studio
   track: Track
@@ -65,6 +68,7 @@ const Keyboard = memo(function Keyboard({
   midi: number[]
   free: boolean
   exit?: () => void
+  endTranscription?: () => void
 }) {
   const [active, set] = useState<number[]>([])
   const drumRunning = useSyncExternalStore(
@@ -106,11 +110,17 @@ const Keyboard = memo(function Keyboard({
   return (
     <Instruments
       track={track}
+      endTranscription={endTranscription}
       screenControls={
         exit && (
           <div className="screen-tools">
             {free ? (
-              <RecordButton studio={studio} track={track} take={take} disabled={disabled} />
+              <RecordButton
+                studio={studio}
+                track={track}
+                take={take}
+                disabled={disabled || !!endTranscription}
+              />
             ) : (
               <PlayRecord studio={studio} />
             )}
@@ -145,6 +155,8 @@ function App({ studio }: { studio: Studio }) {
     studio.snapshot,
   )
   const [opening, setOpening] = useState(false)
+  const [transcribing, setTranscribing] = useState(false)
+  const endTranscription = useCallback(() => setTranscribing(false), [])
   const { active: focus, enter, exit } = usePlayScreen()
   const deck = useRef<HTMLElement>(null)
   const toggleRoom = async () => {
@@ -188,7 +200,7 @@ function App({ studio }: { studio: Studio }) {
           currentTrack.current === 'piano' ? soundStyle(key < 60 ? (left ?? main) : main) : undefined
         const stop = studio.perform(currentTrack.current, key, v, style)
         lit((keys) => [...keys, key])
-        return () => {
+        const release = () => {
           stop()
           lit((keys) => {
             const copy = [...keys]
@@ -197,6 +209,8 @@ function App({ studio }: { studio: Studio }) {
             return copy
           })
         }
+        release.lift = stop.lift
+        return release
       }, setDevices),
   )
   useEffect(() => {
@@ -276,6 +290,7 @@ function App({ studio }: { studio: Studio }) {
             className="choice"
             style={tint(t)}
             key={t}
+            disabled={transcribing && t !== track}
             onClick={() => choose(t)}
             aria-pressed={track === t}
           >
@@ -292,7 +307,7 @@ function App({ studio }: { studio: Studio }) {
       onPointerDownCapture={(e) => {
         if (e.pointerType !== 'mouse' || e.button !== 0 || !(e.target instanceof Element)) return
         const button = e.target.closest('button')
-        if (!button || button.closest('dialog')) return
+        if (!button || button.closest('dialog, .step-edit')) return
         // Keep keys available for playing, even when a tempo field was being edited.
         e.preventDefault()
         if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
@@ -321,7 +336,28 @@ function App({ studio }: { studio: Studio }) {
             <div className="actions">
               {!inStudio && <MasterVolume studio={studio} />}
               {!inStudio && (
-                <RecordButton studio={studio} track={track} take={take} disabled={opening || !!review} />
+                <RecordButton
+                  studio={studio}
+                  track={track}
+                  take={take}
+                  disabled={opening || !!review || transcribing}
+                />
+              )}
+              {!inStudio && track === 'piano' && !transcribing && (
+                <button
+                  className="transcribe-start"
+                  disabled={opening || !!take || !!review}
+                  title="채보 시작 · 원하는 음만 골라 기록하기"
+                  aria-label="채보 시작"
+                  onClick={(event) => {
+                    studio.releaseAll()
+                    setTranscribing(true)
+                    if (!event.detail) deck.current?.focus({ preventScroll: true })
+                  }}
+                >
+                  <FilePenLine size={16} />
+                  채보
+                </button>
               )}
               {!inStudio && <FreeMetro loop={studio.drumLoop} />}
               <button
@@ -364,7 +400,7 @@ function App({ studio }: { studio: Studio }) {
               </button>
               <button
                 className={'room-switch' + (inStudio ? ' primary' : '')}
-                disabled={opening || !!take}
+                disabled={opening || !!take || transcribing}
                 onClick={toggleRoom}
               >
                 {inStudio ? (
@@ -400,6 +436,7 @@ function App({ studio }: { studio: Studio }) {
                 disabled={!!panel || !!review}
                 midi={track === t ? midi : noMidi}
                 free={!inStudio}
+                endTranscription={transcribing && t === 'piano' ? endTranscription : undefined}
                 exit={focus && track === t ? exit : undefined}
               />
             </Activity>

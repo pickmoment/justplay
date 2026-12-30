@@ -5,7 +5,7 @@ import { loadDrumVolumes, saveDrumVolumes, type DrumVolumes } from './drums'
 import { LiveTake, maxTakeBars } from './liveTake'
 import { loadGuitarSettings } from './guitar'
 import { playback, type Lesson, type TextCue } from './pianoLesson'
-import { type Project, type Note, type Track, type StrikeTiming, audible } from './types'
+import { type Project, type Note, type Track, type StrikeTiming, type Release, audible } from './types'
 import { NoteSchedule } from './noteSchedule'
 import { clamp, uid, demoProject, emptyProject } from './project'
 import { saveProject, saveCurrent, getCurrent, getProject } from './projectStore'
@@ -27,6 +27,7 @@ type State = {
   practice: Track | null
 }
 type Pending = {
+  lift?: () => void
   release: (time: number) => void
   note?: Note
   when: number
@@ -187,6 +188,7 @@ export class Studio {
     this.ready()
   }
   pianoInput?: (midi: number) => void
+  transcriptionInput?: (midi: number) => () => void
   setKeyboard = (keyboard: KeyboardSounds) => {
     this.releaseAll()
     saveKeyboardSounds(keyboard)
@@ -508,6 +510,7 @@ export class Studio {
   }
   private finish = (h: Pending) => {
     if (!this.pending.delete(h)) return
+    h.lift?.()
     // One timestamp decides both whether the voice sounded and what gets recorded.
     const now = this.audioTime()
     if (h.check && now >= h.when) h.check()
@@ -533,9 +536,10 @@ export class Studio {
     window.dispatchEvent(new Event('justplay:release'))
     for (const h of this.pending) this.finish(h)
   }
-  perform = (track: Track, midi: number, velocity: number, style?: string, timing?: StrikeTiming) => {
+  perform = (track: Track, midi: number, velocity: number, style?: string, timing?: StrikeTiming): Release => {
     if (!this.ready()) return () => {}
-    if (!this.s.inStudio && track === 'piano' && !timing?.accompaniment) this.pianoInput?.(midi)
+    const direct = !this.s.inStudio && track === 'piano' && !timing?.accompaniment
+    if (direct) this.pianoInput?.(midi)
     if (!audible(this.mixer, track))
       this.notify('이 트랙의 소리가 꺼져 있습니다. 음소거 또는 솔로를 확인하세요.')
     if (this.s.recording && !this.s.playing) this.play()
@@ -543,6 +547,7 @@ export class Studio {
     // Share a Web Audio timestamp so JS timer jitter cannot move the notes.
     const when = timing ? (timing.group.start ??= now) + timing.offset : now
     const h: Pending = { release: this.engine!.play(track, midi, velocity, when, undefined, style), when }
+    if (direct) h.lift = this.transcriptionInput?.(midi)
     this.pending.add(h)
     if (this.s.take) h.endLive = this.s.take.capture(track, midi, velocity, when, style)
     else if (track === 'drums' && !this.s.inStudio)
@@ -562,6 +567,12 @@ export class Studio {
       this.commit({ ...this.p, notes: [...this.p.notes, n] }, this.firstInTake)
       this.firstInTake = false
     }
-    return () => this.finish(h)
+    const release: Release = () => this.finish(h)
+    if (h.lift)
+      release.lift = () => {
+        h.lift?.()
+        h.lift = undefined
+      }
+    return release
   }
 }
