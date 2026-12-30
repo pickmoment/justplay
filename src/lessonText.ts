@@ -112,6 +112,7 @@ export function melodyPrompt(score: Omit<TextScore, 'text'>, request = melodyReq
 - 세기는 길이 뒤에 @1부터 @127까지 붙일 수 있습니다. 기본은 96이며 C4:8@80처럼 씁니다.
 - 쉼표는 R 또는 쉼으로 쓰고 앞 음을 연장할 때는 하이픈(-)을 쓰세요. R:8은 반 박 쉬고, C4:4 -:4는 도를 두 박 동안 유지합니다. 쉼표와 연장에는 세기를 붙이지 마세요.
 - 화음은 [C4 E4 G4]:2처럼 대괄호에 서로 다른 음을 넣습니다. [C4:2 E4:4 G4:8]처럼 길이가 다르면 가장 긴 음이 끝난 뒤 다음 음을 칩니다. C, Am7, G/B 같은 코드 이름도 쓸 수 있습니다. 음높이와 코드가 혼동될 때는 화음을 대괄호로 풀어 쓰세요.
+- 화음 중 일부 음만 이어질 때는 대괄호 안에서 해당 음 앞에 하이픈을 붙이세요. [C4 E4]:4 [-C4 F4]:4는 도를 두 박 동안 유지하며 둘째 박에 미를 떼고 파를 칩니다. 이어지는 음에는 세기를 붙이지 마세요.
 - 반복은 (C4:8 D4:8)*2처럼 쓰세요. 횟수는 1~128, 중첩은 8단계까지입니다.
 - 한 곡은 ${textLimit}자 이내로 쓰고 반복과 화음을 모두 펼친 음표 수는 ${phraseLimit}개 이내로 맞추세요.
 
@@ -244,9 +245,9 @@ function phraseTokens(text: string) {
   return tokens
 }
 
-function splitSyllables(text: string) {
+function splitSyllables(text: string, group = false) {
   return text
-    .replace(/([도레미파솔라시쉼])/g, ' $1')
+    .replace(group ? /(-?[도레미파솔라시쉼])/g : /([도레미파솔라시쉼])/g, ' $1')
     .split(/[\s,]+/)
     .filter(Boolean)
 }
@@ -321,12 +322,13 @@ export function parseMelody(score: TextScore, cues?: TextCue[]): PerformanceNote
         continue
       }
 
-      const groupParts = group ? splitSyllables(token.slice(1, close)) : []
+      const groupParts = group ? splitSyllables(token.slice(1, close), true) : []
       if (groupParts.length > 128) throw Error('같은 시점에는 최대 128개 음높이만 사용할 수 있어요.')
       const voices = group ? groupParts.map((v) => readSymbol(v)) : [outer]
       if (!voices.length) throw Error('대괄호 안에 동시에 연주할 음을 입력하세요.')
       const sounding = new Set<number>()
       let longest = 0
+      const previous = last
       last = []
       for (const voice of voices) {
         if (!voice.name || voice.name === '-' || isRest(voice.name))
@@ -334,9 +336,20 @@ export function parseMelody(score: TextScore, cues?: TextCue[]): PerformanceNote
         const duration = voice.length ?? length
         const strength = voice.velocity ?? outer.velocity ?? 96
         longest = Math.max(longest, duration)
-        for (const pitch of pitchesFor(voice.name, !group && chordMode)) {
+        const tied = group && voice.name.startsWith('-')
+        const pitches = pitchesFor(tied ? voice.name.slice(1) : voice.name, !group && chordMode)
+        if (tied && (pitches.length !== 1 || voice.velocity !== undefined))
+          throw Error('이어지는 음은 세기 없이 한 음씩 적어 주세요. [-C4 F4]')
+        for (const pitch of pitches) {
           if (sounding.has(pitch)) throw Error('같은 음높이가 대괄호 안에 두 번 들어갔어요.')
           sounding.add(pitch)
+          if (tied) {
+            const held = previous.find((n) => n.midi === pitch)
+            if (!held) throw Error('바로 앞에서 울리던 음만 이어 줄 수 있어요. [C4 E4] [-C4 F4]')
+            held.duration = (beat + duration) * seconds - held.start
+            last.push(held)
+            continue
+          }
           if (notes.length >= phraseLimit) throw Error('한 번에 10,000개까지 입력할 수 있어요.')
           const note: PerformanceNote = {
             track: 'piano',

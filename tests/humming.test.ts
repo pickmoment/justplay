@@ -29,7 +29,7 @@ test('simultaneous pitches survive a chord change, silence and a return to solo 
       for (const [voice, midi] of chord.entries()) {
         const hz = 440 * 2 ** ((midi - 69) / 12)
         for (let i = 0; i < rate / 2; i++) {
-          const phase = (2 * Math.PI * hz * i) / rate
+          const phase = 2 * Math.PI * hz * (beat / 2 + i / rate)
           const gain = 0.1 / (1 + voice * 0.6)
           audio[rate / 5 + (rate * beat) / 2 + i] +=
             gain * (Math.sin(phase) + 1.6 * Math.sin(phase * 2) + 0.4 * Math.sin(phase * 3))
@@ -37,11 +37,15 @@ test('simultaneous pitches survive a chord change, silence and a return to solo 
       }
     }
     const text = humText(analyse(audio, rate), 120, 4, 8)
-    assert.equal(text, '[C4 E4 G4]:4 [A3 C4 E4]:4 R:4 [C4 G4]:4 | D4:4 [C4 E4 G4 B4]:4', String(rate))
+    assert.equal(text, '[C4 E4 G4]:4 [A3 -C4 -E4]:4 R:4 [C4 G4]:4 | D4:4 [C4 E4 G4 B4]:4', String(rate))
     const parsed = parseMelody({ text, bpm: 120, beats: 4, division: 8 })
     assert.deepEqual(
       parsed.map((n) => [n.start, n.midi]),
-      chords.flatMap((c, i) => c.map((n) => [i / 2, n])),
+      chords.flatMap((c, i) => c.filter((n) => !chords[i - 1]?.includes(n)).map((n) => [i / 2, n])),
+    )
+    assert.deepEqual(
+      parsed.slice(0, 3).map((n) => n.duration),
+      [1, 1, 0.5],
     )
   }
 })
@@ -67,7 +71,40 @@ test('a bass note can move up an octave while two other pitches keep sounding', 
     const bass = time < 0.5 ? wave(48) : 0.6 * wave(60) + wave(72)
     return 0.1 * (bass + wave(52) + wave(55) + 0.7 * wave(67))
   })
-  assert.equal(humText(analyse(audio, rate), 120, 4, 8), '[C3 E3 G3]:4 [E3 G3 C4]:4')
+  assert.equal(humText(analyse(audio, rate), 120, 4, 8), '[C3 E3 G3]:4 [-E3 -G3 C4]:4')
+})
+
+test('adding, changing and releasing other keys never restrikes a sustained note', () => {
+  const tones = [
+    { midi: 60, start: 0, end: 3.25 },
+    { midi: 64, start: 0.5, end: 1 },
+    { midi: 65, start: 1, end: 1.5 },
+    { midi: 67, start: 2, end: 3.25 },
+  ]
+  const text = humText(tones, 120, 4, 8)
+  assert.equal(text, 'C4:4 [-C4 E4]:4 [-C4 F4]:4 [-C4]:4 | [-C4 G4]:2 -:8')
+  const notes = parseMelody({ text, bpm: 120, beats: 4, division: 8 })
+  assert.deepEqual(
+    notes.map(({ midi, start, duration }) => ({ midi, start, end: start + duration })),
+    tones,
+  )
+})
+
+test('a briefly missed pitch stays connected while a separate attack can repeat over a held note', () => {
+  const frames = Array.from({ length: 50 }, (_, i) => ({
+    time: i / 50,
+    midi: i >= 21 && i < 25 ? 60 : i >= 10 && i < 13 ? 64 : [60, 64],
+  }))
+  const text = humText(humTones(frames), 120, 4, 8)
+  const notes = parseMelody({ text, bpm: 120, beats: 4, division: 8 })
+  assert.deepEqual(
+    notes.map((n) => [n.midi, n.start, n.duration]),
+    [
+      [60, 0, 1],
+      [64, 0, 0.5],
+      [64, 0.5, 0.5],
+    ],
+  )
 })
 
 test('small onset differences, a short dropout and a barline keep one sustained chord', () => {
@@ -142,6 +179,27 @@ test('short articulation gaps separate repeated notes without adding a rest', ()
     midi: i >= 21 && i < 25 ? null : 60,
   }))
   assert.equal(humText(humTones(frames), 120, 4, 8), 'C4:4 C4:4')
+})
+
+test('quiet dips in a sustained sound do not repeat a key, but silence separates attacks', () => {
+  const rate = 48000
+  const transcribe = (dip: number, harmony: boolean) => {
+    const audio = Float32Array.from({ length: rate * 1.4 }, (_, i) => {
+      const time = i / rate - 0.2
+      if (time < 0 || time >= 1) return 0
+      const quiet = time >= 0.38 && time < 0.5
+      const voice = (quiet ? dip : 0.05) * Math.sin(2 * Math.PI * time * 261.63)
+      return voice + (harmony ? 0.1 * Math.sin(2 * Math.PI * time * 329.63) : 0)
+    })
+    const text = humText(analyse(audio, rate), 120, 4, 8)
+    return parseMelody({ text, bpm: 120, beats: 4, division: 8 })
+      .filter((n) => n.midi === 60)
+      .map((n) => n.start)
+  }
+  assert.deepEqual(transcribe(0.002, false), [0])
+  assert.deepEqual(transcribe(0, false), [0, 0.5])
+  assert.deepEqual(transcribe(0.014, true), [0])
+  assert.deepEqual(transcribe(0, true), [0, 0.5])
 })
 
 test('a short breath can be a sixteenth rest without forcing an eighth rest', () => {

@@ -13,6 +13,52 @@ import { beginning, cueGroups, lesson, playback, strike } from '../src/pianoLess
 
 const parse = (text: string, bpm = 60, beats = 4, division = 4) => parseMelody({ text, bpm, beats, division })
 
+test('partial chord ties preserve the attack, velocity and highlights without adding practice keys', () => {
+  const text = '[도@72 미]:2 [-도 파]:2 | [-C4]:4 -:4 C4:2'
+  const song = textPreview({ text, bpm: 60, beats: 4, division: 4 })
+  assert.deepEqual(
+    song.notes.map((n) => [n.midi, n.start, n.duration]),
+    [
+      [60, 0, 6],
+      [64, 0, 2],
+      [65, 2, 2],
+      [60, 6, 2],
+    ],
+  )
+  assert.equal(song.notes[0].velocity, 72 / 127)
+  assert.deepEqual(cueGroups(song), [[60, 64], [65], [60]])
+  const attacks: number[] = []
+  const play = playback(song, (n) => attacks.push(n.midi))
+  assert.deepEqual(play(0), [60, 64])
+  assert.deepEqual(play(2), [60, 65])
+  assert.deepEqual(play(4), [60])
+  assert.deepEqual(play(6), [60])
+  assert.deepEqual(attacks, [60, 64, 65, 60])
+  assert.deepEqual(
+    song.cues.map((c) => text.slice(c.from, c.to)),
+    ['[도@72 미]:2', '[-도 파]:2', '[-C4]:4', '-:4', 'C4:2'],
+  )
+})
+
+test('only pitches sounding at the boundary may be tied, with no new velocity or duplicate', () => {
+  for (const text of [
+    '[-C4]',
+    'D4 [-C4]',
+    'C4 R [-C4]',
+    'C4:4 | [-C4]',
+    '[C4:8 E4:4] [-C4]',
+    'C4 [-C4@80]',
+    'C4 [-C4 C4]',
+    '[C4 E4 G4] [-C]',
+  ]) {
+    assert.throws(() => parse(text), text)
+  }
+  assert.deepEqual(
+    parse('C4 [-C4:8 E4:4] -').map((n) => n.duration),
+    [1.5, 2],
+  )
+})
+
 test('preview locates consecutive notes, chords, ties and rests in the original text on every repeat', () => {
   const text = '  (도도, [시♭3 미4:8]:4@80 - |\n F♯4:2 쉼:2)*2'
   const song = textPreview({ text, bpm: 60, beats: 4, division: 4 })

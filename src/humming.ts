@@ -102,7 +102,8 @@ export function humTones(frames: PitchFrame[]) {
   for (const { time, midi } of frames) {
     if (midi === null) continue
     phrases = phrases.filter((phrase) => {
-      if (time - phrase.at(-1)!.time <= 0.075) return true
+      // Allow up to three missed hops, but keep an 80 ms articulation gap.
+      if (time - phrase.at(-1)!.time <= (4 * frameMs) / 1000 + 1e-6) return true
       phraseTones(phrase, notes)
       return false
     })
@@ -123,7 +124,8 @@ export function humTones(frames: PitchFrame[]) {
 }
 
 // Collapse small differences in attack/release time before fitting the beat.
-// A change of voicing starts a new bracket group in the melody editor.
+// Keep the original tones so a pitch held across groups can be distinguished
+// from a new attack of the same key, even after quantization closes the gap.
 function chordGroups(notes: Tone[], tick: number) {
   // String attacks can ring briefly at unrelated frequencies. On a coarse
   // grid, drop those short pitches only when a sustained note starts with them.
@@ -143,19 +145,19 @@ function chordGroups(notes: Tone[], tick: number) {
       { time: note.end, note, on: false },
     ])
     .sort((a, b) => a.time - b.time)
-  const active = new Set<Tone>()
-  const groups: { start: number; end: number; pitches: number[] }[] = []
+  const active = new Map<number, Tone>()
+  const groups: { start: number; end: number; voices: Tone[]; attack: boolean }[] = []
   for (let i = 0; i < events.length;) {
     const start = events[i].time
     while (i < events.length && events[i].time - start < 0.065) {
       if (!events[i].on && events[i].note.start >= start) break
       const { note, on } = events[i++]
-      if (on) active.add(note)
-      else active.delete(note)
+      if (on) active.set(note.midi, note)
+      else if (active.get(note.midi) === note) active.delete(note.midi)
     }
     if (!active.size) continue
-    const pitches = [...new Set(Array.from(active, (n) => n.midi))].sort((a, b) => a - b)
-    groups.push({ start, end: events[i].time, pitches })
+    const voices = [...active.values()].sort((a, b) => a.midi - b.midi)
+    groups.push({ start, end: events[i].time, voices, attack: voices.some((voice) => voice.start >= start) })
   }
   return groups
 }
@@ -187,7 +189,10 @@ export function humText(notes: Tone[], bpm: number, quartersPerBar: number, divi
   if (!notes.length) return ''
   const expected = 240 / (bpm * division)
   const groups = chordGroups(notes, expected)
-  const tick = tickLength(groups, expected)
+  const tick = tickLength(
+    groups.filter((group) => group.attack),
+    expected,
+  )
   const ticks = (time: number) => Math.round((time - groups[0].start) / tick)
   const bar = (quartersPerBar * division) / 4
   const text: string[] = []
@@ -209,8 +214,12 @@ export function humText(notes: Tone[], bpm: number, quartersPerBar: number, divi
     // A short breath separates attacks without necessarily occupying a rest
     // on the chosen grid. Keep longer gaps, including intentional eighth rests.
     const end = next && next.start - note.end < Math.max(0.085, tick * 0.7) ? next.start : note.end
-    const names = note.pitches.map(pitch)
-    write(names.length > 1 ? '[' + names.join(' ') + ']' : names[0], Math.max(position + 1, ticks(end)))
+    // A short release between attacks may disappear on the selected grid.
+    // Giving that interval a whole tick would delay the next attack.
+    if (!note.attack && ticks(end) <= position) continue
+    const names = note.voices.map((voice) => (voice.start < note.start ? '-' : '') + pitch(voice.midi))
+    const bracket = names.length > 1 || !note.attack
+    write(bracket ? '[' + names.join(' ') + ']' : names[0], Math.max(position + 1, ticks(end)))
   }
   return text.join(' ')
 }

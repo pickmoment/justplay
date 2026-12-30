@@ -167,6 +167,9 @@ export function HummingPanel({
               </select>
             </label>
             <MelodyArea cue={cue} aria-label="채보 결과" rows={3} value={text} readOnly />
+            {/-[A-G]/.test(text) && (
+              <small>화음에서 음 앞에 -가 붙으면 그 음은 다시 치지 않고 이어서 연주해요.</small>
+            )}
             {tooLong ? (
               <p role="alert">채보 결과가 6,000자를 넘어요. 구간을 짧게 나눠 주세요.</p>
             ) : (
