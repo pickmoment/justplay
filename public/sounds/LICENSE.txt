@@ -29,18 +29,21 @@ Additional keyboard sounds (keys-<program>.mp3)
   Creative Commons Attribution 3.0 United States
   https://creativecommons.org/licenses/by/3.0/us/
   Programs 4, 5, 10, 16, 21, 40, 42, 48, 65, 68, 73, 79, 89 and 108.
+  Local bank 128 uses FluidR3 GM program 75 (Pan Flute).
   Selected pitches, trimmed attacks, filtered, level balanced, crossfaded
   sustain loops and tails, packed into 3-second slots and encoded as mono MP3.
-  Programs 16, 21, 40, 42, 48, 65, 68, 73, 79 and 89 use individually matched loop
-  boundaries at the original playback speed.
+  Banks 16, 21, 40, 42, 48, 65, 68, 73, 79, 89 and 128 use individually
+  matched loop boundaries at the original playback speed.
 
 Synthesized keyboard sounds (keys-<program>.mp3)
-  Original JustPlay synthesis, programs 14, 114, 98, 46, 88 and 107.
-  Singing bowl, handpan, crystal bell, harp, meditation pad and gayageum.
+  Original JustPlay synthesis, programs 14, 114, 98, 46, 88, 75 and 107.
+  Singing bowl, handpan, crystal bell, harp, meditation pad, daegeum and gayageum.
   Dry mono samples generated from oscillators, resonant modes and filtered
   noise. No added reverb or delay. No third-party recordings used.
   Programs 14, 114, 98 and 46 sustain the resonant modes after a single
   attack using pitch-matched loops.
+  Local bank 75 models the daegeum's breath, bore and vibrating membrane.
+  It uses pitch-matched loops and the General MIDI Shakuhachi slot.
   Program 107 models plucked silk strings with pitch bends and soundboard
   resonances. It uses the General MIDI Koto slot for compatibility.
 

@@ -7,6 +7,7 @@ import {
   keyboardSample,
   keyboardSounds,
   loadKeyboardSounds,
+  panFlute,
   saveKeyboardSounds,
   soundProgram,
   soundStyle,
@@ -18,9 +19,9 @@ import { LiveTake, reviewPlayback } from '../src/liveTake'
 
 test('all keyboard programs have reachable local samples and appear in the picker', () => {
   const html = renderToStaticMarkup(createElement(SoundPicker, { studio: new Studio(), close() {} }))
-  assert.equal(new Set(keyboardSounds.map((s) => s.program)).size, 21)
+  assert.equal(new Set(keyboardSounds.map((s) => s.program)).size, 23)
   const editor = renderToStaticMarkup(createElement(NoteSound, { change() {} }))
-  for (const name of ['첼로', '오보에', '가야금', '오카리나']) {
+  for (const name of ['첼로', '오보에', '가야금', '대금', '오카리나']) {
     assert.ok(html.includes(name) && editor.includes(name))
   }
   assert.doesNotMatch(html + editor, /대나무 피리/)
@@ -43,7 +44,7 @@ test('all keyboard programs have reachable local samples and appear in the picke
 })
 
 test('held instruments use the matched loop of the nearest sample without retiming it', () => {
-  for (const program of [16, 21, 40, 42, 48, 65, 68, 73, 79, 89, 14, 114, 98, 46]) {
+  for (const program of [16, 21, 40, 42, 48, 65, 68, 73, 75, 79, 89, 14, 114, 98, 46, panFlute]) {
     const ends = new Set<number>()
     for (let midi = 0; midi < 128; midi++) {
       const sample = keyboardSample(program, midi)
@@ -62,11 +63,12 @@ test('all meditation sounds are grouped in both pickers and sustain while held',
   const editor = renderToStaticMarkup(createElement(NoteSound, { style: soundStyle(114), change() {} }))
   const section = picker.split('aria-label="명상"')[1].split('</section>')[0]
   const group = editor.split('<optgroup label="명상">')[1].split('</optgroup>')[0]
-  for (const name of ['싱잉볼', '핸드팬', '크리스털 벨', '오카리나', '하프', '명상 패드']) {
+  for (const name of ['싱잉볼', '핸드팬', '크리스털 벨', '오카리나', '팬플루트', '하프', '명상 패드']) {
     assert.ok(section.includes(name) && group.includes(name))
   }
   assert.match(group, /<option value="114" selected="">핸드팬/)
-  for (const program of [14, 114, 98, 79, 46, 88]) assert.equal(keyboardSample(program, 60).sustain, true)
+  for (const program of [14, 114, 98, 79, panFlute, 46, 88])
+    assert.equal(keyboardSample(program, 60).sustain, true)
 })
 
 test('an explicit grand piano on the left stays distinct from following the main sound', () => {
@@ -91,11 +93,32 @@ test('an explicit grand piano on the left stays distinct from following the main
     assert.deepEqual(loadKeyboardSounds(), { main: 114, left: 88 })
     data = '{"main":77,"left":77}'
     assert.deepEqual(loadKeyboardSounds(), { main: 79, left: 79 })
+    saveKeyboardSounds({ main: panFlute, left: 75 })
+    assert.deepEqual(loadKeyboardSounds(), { main: panFlute, left: 75 })
     data = '{"main":777,"left":-1}'
     assert.deepEqual(loadKeyboardSounds(), { main: 0 })
   } finally {
     if (original) Object.defineProperty(globalThis, 'localStorage', original)
     else Reflect.deleteProperty(globalThis, 'localStorage')
+  }
+})
+
+test('pan flute and daegeum use separate GM programs and old daegeum files retain their voice', async () => {
+  const take = new LiveTake(120, 0, () => {})
+  take.capture('piano', 60, 0.75, take.start, 'keys:75')!(take.start + 0.5)
+  take.capture('piano', 64, 0.75, take.start, soundStyle(panFlute))!(take.start + 0.5)
+  const file = await writeMidi(take.project(take.start + 1)!).arrayBuffer()
+  const bytes = Buffer.from(file)
+  const daegeumChange = bytes.indexOf(Buffer.from([0, 0xc0, 77, 0, 0x90]))
+  assert.ok(daegeumChange >= 0)
+  assert.ok(bytes.includes(Buffer.from([0, 0xc3, 75, 0, 0x93])))
+  // Restore the old GM program on the daegeum track, leaving its name intact.
+  bytes[daegeumChange + 2] = 75
+  for (const notes of [readMidi(file).notes, readPerformance(file)]) {
+    assert.deepEqual(
+      notes.map((n) => n.style),
+      ['keys:75', soundStyle(panFlute)],
+    )
   }
 })
 

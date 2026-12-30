@@ -1,6 +1,9 @@
 import { loopEndFrames } from './keyboardLoops'
 
-// Zero-based General MIDI programs also identify the local sample banks.
+// Bank IDs are stored in hand settings and recorded notes. The original
+// daegeum already occupies 75, so pan flute gets a separate local ID.
+export const daegeum = 75
+export const panFlute = 128
 // Release is the exponential gain time constant in seconds, measured from key-up.
 const standardSounds = [
   { program: 0, name: '그랜드 피아노', release: 0.065 },
@@ -12,6 +15,7 @@ const standardSounds = [
   { program: 40, name: '바이올린', release: 0.056 },
   { program: 42, name: '첼로', release: 0.081 },
   { program: 107, name: '가야금', release: 0.14 },
+  { program: daegeum, name: '대금', release: 0.074 },
   { program: 73, name: '플루트', release: 0.043 },
   { program: 68, name: '오보에', release: 0.046 },
   { program: 65, name: '색소폰', release: 0.039 },
@@ -24,6 +28,7 @@ const meditationSounds = [
   { program: 114, name: '핸드팬', release: 0.37 },
   { program: 98, name: '크리스털 벨', release: 0.52 },
   { program: 79, name: '오카리나', release: 0.21 },
+  { program: panFlute, name: '팬플루트', release: 0.23 },
   { program: 46, name: '하프', release: 0.39 },
   { program: 88, name: '명상 패드', release: 0.56 },
 ]

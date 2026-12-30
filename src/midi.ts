@@ -1,6 +1,6 @@
 import { uid } from './project'
 import { audible, position, tracks, type Note, type Project, type Track } from './types'
-import { keyboardSound, soundProgram, soundStyle } from './keyboardSounds'
+import { daegeum, keyboardSound, panFlute, soundProgram, soundStyle } from './keyboardSounds'
 
 const encoder = new TextEncoder()
 const decoder = new TextDecoder()
@@ -14,6 +14,20 @@ const trackNames: Record<Track, string> = {
   drums: 'Drums',
 }
 const invalidMidi = () => new Error('지원하는 표준 MIDI 파일을 선택해 주세요.')
+
+// GM has Pan Flute (75) and Shakuhachi (77), but no dedicated daegeum.
+function midiProgram(bank: number) {
+  if (bank === panFlute) return 75
+  if (bank === daegeum) return 77
+  return bank
+}
+
+function midiStyle(program: number, trackName: string) {
+  // Track names distinguish older JustPlay exports using the same GM numbers.
+  if (program === 75) return soundStyle(trackName === '대금' ? daegeum : panFlute)
+  if (program === 77 && trackName !== '대나무 피리') return soundStyle(daegeum)
+  return soundStyle(keyboardSound(program).program)
+}
 
 function integer(value: number, size: number): number[] {
   return Array.from({ length: size }, (_, index) => (value >>> (8 * (size - index - 1))) & 255)
@@ -86,7 +100,8 @@ export function writeMidi(project: Project & { meter?: { beats: number; measures
         ...(port ? [{ tick: 0, priority: 0, bytes: meta(0x21, [port]) }] : []),
         { tick: 0, priority: 0, bytes: [0xb0 | midiChannel, 7, Math.round(127 * project.mixer[track].volume)] },
       ]
-      if (track !== 'drums') events.push({ tick: 0, priority: 0, bytes: [0xc0 | midiChannel, voice] })
+      if (track !== 'drums')
+        events.push({ tick: 0, priority: 0, bytes: [0xc0 | midiChannel, midiProgram(voice)] })
       for (const note of project.notes) {
         if (note.track !== track || note.velocity <= 0) continue
         if (track === 'piano' && soundProgram(note.style) !== voice) continue
@@ -281,7 +296,7 @@ export function readMidi(bytes: ArrayBuffer): {
       notes.push({
         id: uid(),
         track,
-        style: track === 'piano' ? soundStyle(keyboardSound(note.program).program) : undefined,
+        style: track === 'piano' ? midiStyle(note.program, trackName) : undefined,
         midi: note.midi,
         start: note.tick / division,
         duration: (note.end - note.tick) / division,
@@ -338,7 +353,7 @@ export function readPerformance(bytes: ArrayBuffer): PerformanceNote[] {
         notes.push({
           track,
           part: name,
-          style: track === 'piano' ? soundStyle(keyboardSound(n.program).program) : undefined,
+          style: track === 'piano' ? midiStyle(n.program, channels.size === 1 ? part.name : '') : undefined,
           midi: n.midi,
           start,
           duration: seconds(Math.max(n.end, end)) - start,
