@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { humText, humTones, voicePitch, type PitchFrame } from '../src/humming'
+import { createPitchDetector } from '../src/humSpectrum'
 import { parseMelody, textMeters } from '../src/lessonText'
 
 function tone(midi: number, rate: number) {
@@ -10,6 +11,97 @@ function tone(midi: number, rate: number) {
     return 0.1 * Math.sin(phase) + 0.16 * Math.sin(2 * phase) + 0.04 * Math.sin(3 * phase)
   })
 }
+
+function analyse(audio: Float32Array, rate: number) {
+  const detect = createPitchDetector(rate)
+  const frames: PitchFrame[] = []
+  for (let i = rate / 10; i <= audio.length; i += rate / 50) {
+    frames.push({ time: i / rate, midi: detect(audio.subarray(0, i)) })
+  }
+  return humTones(frames)
+}
+
+test('simultaneous pitches survive a chord change, silence and a return to solo singing', () => {
+  const chords = [[60, 64, 67], [57, 60, 64], [], [60, 67], [62], [60, 64, 67, 71]]
+  for (const rate of [16000, 44100, 48000, 96000]) {
+    const audio = new Float32Array(rate * 3.4)
+    for (const [beat, chord] of chords.entries()) {
+      for (const [voice, midi] of chord.entries()) {
+        const hz = 440 * 2 ** ((midi - 69) / 12)
+        for (let i = 0; i < rate / 2; i++) {
+          const phase = (2 * Math.PI * hz * i) / rate
+          const gain = 0.1 / (1 + voice * 0.6)
+          audio[rate / 5 + (rate * beat) / 2 + i] +=
+            gain * (Math.sin(phase) + 1.6 * Math.sin(phase * 2) + 0.4 * Math.sin(phase * 3))
+        }
+      }
+    }
+    const text = humText(analyse(audio, rate), 120, 4, 8)
+    assert.equal(text, '[C4 E4 G4]:4 [A3 C4 E4]:4 R:4 [C4 G4]:4 | D4:4 [C4 E4 G4 B4]:4', String(rate))
+    const parsed = parseMelody({ text, bpm: 120, beats: 4, division: 8 })
+    assert.deepEqual(
+      parsed.map((n) => [n.start, n.midi]),
+      chords.flatMap((c, i) => c.map((n) => [i / 2, n])),
+    )
+  }
+})
+
+test('plain sine waves a fifth apart do not collapse into a common subharmonic', () => {
+  const rate = 48000
+  const audio = Float32Array.from({ length: rate }, (_, i) => {
+    const phase = (2 * Math.PI * 220 * i) / rate
+    return 0.1 * Math.sin(phase) + 0.05 * Math.sin(phase * 1.5)
+  })
+  assert.deepEqual(
+    analyse(audio, rate).map((n) => n.midi),
+    [57, 64],
+  )
+})
+
+test('a bass note can move up an octave while two other pitches keep sounding', () => {
+  const rate = 48000
+  const audio = Float32Array.from({ length: rate * 1.4 }, (_, i) => {
+    const time = i / rate - 0.2
+    if (time < 0 || time >= 1) return 0
+    const wave = (midi: number) => Math.sin(2 * Math.PI * 440 * 2 ** ((midi - 69) / 12) * time)
+    const bass = time < 0.5 ? wave(48) : 0.6 * wave(60) + wave(72)
+    return 0.1 * (bass + wave(52) + wave(55) + 0.7 * wave(67))
+  })
+  assert.equal(humText(analyse(audio, rate), 120, 4, 8), '[C3 E3 G3]:4 [E3 G3 C4]:4')
+})
+
+test('small onset differences, a short dropout and a barline keep one sustained chord', () => {
+  const frames = Array.from({ length: 113 }, (_, i) => ({
+    time: i / 50,
+    midi: i < 2 || i === 40 || i === 41 ? [64, 67] : [60, 64, 67],
+  }))
+  const text = humText(humTones(frames), 120, 4, 16)
+  assert.equal(text, '[C4 E4 G4]:1 | -:8')
+  const parsed = parseMelody({ text, bpm: 120, beats: 4, division: 16 })
+  assert.deepEqual(
+    parsed.map((n) => n.duration),
+    [2.25, 2.25, 2.25],
+  )
+})
+
+test('the microphone detector rejects broadband noise and does not transcribe overtones as chords', () => {
+  const rate = 48000
+  let seed = 123
+  const noise = Float32Array.from({ length: rate * 2 }, () => {
+    seed = (seed * 16807) % 2147483647
+    return seed / 2147483647 - 0.5
+  })
+  assert.deepEqual(analyse(noise, rate), [])
+  assert.deepEqual(analyse(noise.fill(0.1), rate), [])
+  const audio = Float32Array.from({ length: rate }, (_, i) => {
+    const phase = (2 * Math.PI * 220 * i) / rate
+    return 0.02 * Math.sin(phase) + 0.1 * Math.sin(phase * 2) + 0.04 * Math.sin(phase * 3)
+  })
+  assert.deepEqual(
+    analyse(audio, rate).map((n) => n.midi),
+    [57],
+  )
+})
 
 test('voice pitch follows the fundamental at common microphone sample rates', () => {
   for (const rate of [16000, 44100, 48000, 96000]) {
@@ -95,6 +187,7 @@ test('a softly sung phrase with vibrato and background noise survives analysis a
     frames.push({ time: i / rate, midi: voicePitch(audio.subarray(i - 4096, i), rate) })
   }
   assert.equal(humText(humTones(frames), 120, 4, 8), 'G3:4 A3:4 B3:4 C4:4')
+  assert.equal(humText(analyse(audio, rate), 120, 4, 8), 'G3:4 A3:4 B3:4 C4:4')
 })
 
 test('silence, DC, unpitched noise and a brief transient do not create notes', () => {

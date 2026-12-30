@@ -150,6 +150,10 @@ dialog.song-picker {
 .hum-meter strong {
   color: var(--lime);
   font-size: 28px;
+  line-height: 34px;
+}
+.hum-meter .hum-chord {
+  font-size: 20px;
 }
 .hum-beats {
   display: flex;

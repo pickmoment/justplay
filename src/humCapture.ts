@@ -1,4 +1,5 @@
-import { frameMs, voicePitch, type PitchFrame } from './humming'
+import { frameMs, type PitchFrame } from './humming'
+import { createPitchDetector, windowSeconds } from './humSpectrum'
 
 export const maxHumSeconds = 60
 
@@ -32,8 +33,9 @@ export async function captureHum(signal: AbortSignal, frame: (sample: PitchFrame
     const mic = context.createMediaStreamSource(stream)
     const analyser = context.createAnalyser()
     const rate = context.sampleRate
+    const detect = createPitchDetector(rate)
     // Leave enough history to process missed hops after a delayed UI timer.
-    analyser.fftSize = Math.min(32768, 2 ** Math.ceil(Math.log2(rate * 0.16)))
+    analyser.fftSize = Math.min(32768, 2 ** Math.ceil(Math.log2(rate * (windowSeconds + 0.12))))
     const lowCut = context.createBiquadFilter()
     lowCut.type = 'highpass'
     lowCut.frequency.value = 75
@@ -49,10 +51,10 @@ export async function captureHum(signal: AbortSignal, frame: (sample: PitchFrame
       const elapsed = context.currentTime - start
       if (elapsed < next) return
       analyser.getFloatTimeDomainData(samples)
-      next = Math.max(next, elapsed - samples.length / rate + 0.045)
+      next = Math.max(next, elapsed - samples.length / rate + windowSeconds)
       for (; next <= elapsed; next += hop) {
         const end = samples.length - Math.round((elapsed - next) * rate)
-        frame({ time: next, midi: voicePitch(samples.subarray(0, end), rate) })
+        frame({ time: next, midi: detect(samples.subarray(0, end)) })
       }
     }, frameMs)
   } catch (error) {

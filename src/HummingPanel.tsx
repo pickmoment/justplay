@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, Headphones, Mic, Square } from 'lucide-react'
 import { captureHum, maxHumSeconds } from './humCapture'
+import { maxVoices } from './humSpectrum'
 import { humText, humTones, type PitchFrame } from './humming'
 import { scoreMeter, textPreview, textLimit, type TextScore } from './lessonText'
 import { MelodyArea } from './MelodyArea'
@@ -37,7 +38,8 @@ export function HummingPanel({
   const original = score.text.trimEnd()
   const appended = original + (original.endsWith('|') ? '\n' : ' |\n') + text
   const beat = Math.floor((sample.time * score.bpm * pulses) / (60 * quarters)) % pulses
-  const liveNote = sample.midi === null ? '듣는 중' : pitch(Math.round(sample.midi))
+  const liveNotes = sample.midi === null ? [] : [sample.midi].flat().map(Math.round).map(pitch)
+  const tooLong = text.length > textLimit
 
   function finish() {
     if (!mic.current) return
@@ -112,7 +114,10 @@ export function HummingPanel({
         <h2 id="lesson-title">허밍 채보</h2>
       </div>
       <div className="hum-panel">
-        <p>반주 없이 한 번에 한 음씩 불러 주세요. 같은 음을 반복할 때는 잠깐씩 끊어 주세요.</p>
+        <p>
+          허밍하거나 화음을 연주해 보세요. 동시에 최대 {maxVoices}음까지 인식해요. 같은 음을 반복할 때는 잠깐씩
+          끊어 주세요.
+        </p>
         <div className="hum-meter">
           <span>
             {score.bpm} BPM · {label}박자
@@ -122,9 +127,9 @@ export function HummingPanel({
               <i key={i} className={phase === 'listening' && beat === i ? 'current' : ''} />
             ))}
           </div>
-          <strong>
+          <strong className={phase === 'listening' && liveNotes.length > 2 ? 'hum-chord' : undefined}>
             {phase === 'waiting' && '마이크 연결 중'}
-            {phase === 'listening' && liveNote}
+            {phase === 'listening' && (liveNotes.join(' · ') || '듣는 중')}
             {phase === 'ready' && (text ? `음표 ${tones.length}개` : '준비')}
           </strong>
           <span>
@@ -137,14 +142,14 @@ export function HummingPanel({
         </div>
         {phase === 'ready' ? (
           <button className="full hum-start" onClick={start}>
-            <Mic size={16} /> {text ? '다시 부르기' : '마이크 시작'}
+            <Mic size={16} /> {text ? '다시 채보하기' : '마이크 시작'}
           </button>
         ) : (
           <button className="primary full" onClick={finish}>
             <Square size={14} fill="currentColor" /> {phase === 'waiting' ? '취소' : '채보 끝내기'}
           </button>
         )}
-        <small>목소리는 이 기기에서만 분석하고 원음은 저장하지 않아요.</small>
+        <small>소리는 이 기기에서만 분석하고 원음은 저장하지 않아요.</small>
         {error && <p role="alert">{error}</p>}
         {phase === 'ready' && text && (
           <>
@@ -162,16 +167,24 @@ export function HummingPanel({
               </select>
             </label>
             <MelodyArea cue={cue} aria-label="채보 결과" rows={3} value={text} readOnly />
-            {original && appended.length > textLimit && <p role="alert">이어 붙이면 글자 수 제한을 넘어요.</p>}
+            {tooLong ? (
+              <p role="alert">채보 결과가 6,000자를 넘어요. 구간을 짧게 나눠 주세요.</p>
+            ) : (
+              original && appended.length > textLimit && <p role="alert">이어 붙이면 글자 수 제한을 넘어요.</p>
+            )}
             <div className="buttons">
-              <button onClick={listen}>
+              <button disabled={tooLong} onClick={listen}>
                 {playing ? <Square size={14} /> : <Headphones size={16} />}
                 {playing ? '정지' : '미리 듣기'}
               </button>
-              {original && <button onClick={() => apply(text)}>전체 교체</button>}
+              {original && (
+                <button disabled={tooLong} onClick={() => apply(text)}>
+                  전체 교체
+                </button>
+              )}
               <button
                 className="primary"
-                disabled={!!original && appended.length > textLimit}
+                disabled={tooLong || (!!original && appended.length > textLimit)}
                 onClick={() => apply(original ? appended : text)}
               >
                 {original ? '뒤에 추가' : '멜로디에 넣기'}
